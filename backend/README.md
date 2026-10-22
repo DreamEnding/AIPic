@@ -18,7 +18,7 @@ The original backend's SQLite task queue, task-item results, in-memory API keys,
 
 ## Run
 
-Requires Node.js 22.19 or newer. From the repository root:
+Requires Node.js 24.22.1 or newer. From the repository root:
 
 ```sh
 npm install --prefix backend --omit=dev

@@ -1,7 +1,7 @@
 {
   "name": "aipic",
   "private": true,
-  "version": "0.4.11",
+  "version": "0.4.12",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -28,7 +28,8 @@
     "zustand": "^5.0.5"
   },
   "overrides": {
-    "mdast-util-gfm-autolink-literal": "2.0.0"
+    "mdast-util-gfm-autolink-literal": "2.0.0",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@types/react": "^19.1.2",
@@ -41,5 +42,8 @@
     "vite": "^6.3.2",
     "vitest": "^4.1.5",
     "wrangler": "^4.88.0"
+  },
+  "engines": {
+    "node": ">=24.22.1"
   }
 }

@@ -1,5 +1,5 @@
 # Build the browser application on the builder's native architecture.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+FROM --platform=$BUILDPLATFORM node:24.22.1-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -19,14 +19,14 @@ RUN tar --exclude='./node_modules' --exclude='./dist' --exclude='./aipic-source.
     && cp /tmp/aipic-source.tar.gz dist/aipic-source.tar.gz
 
 # Native dependencies must be installed for the target image's architecture.
-FROM node:24-alpine AS backend-dependencies
+FROM node:24.22.1-alpine AS backend-dependencies
 WORKDIR /app/backend
 RUN apk add --no-cache python3 make g++
 COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev
 
 # One image serves the UI, API proxy, persistent queue and WebSocket updates.
-FROM node:24-alpine AS runtime
+FROM node:24.22.1-alpine AS runtime
 WORKDIR /app
 RUN apk add --no-cache libstdc++ \
     && mkdir -p /data /app/dist \

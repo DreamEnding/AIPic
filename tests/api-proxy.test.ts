@@ -284,7 +284,7 @@ describe('long image request proxy transport', () => {
         controller.enqueue(encoder.encode('x'.repeat(64 * 1024)))
       },
       cancel,
-    }), { headers: { 'content-type': 'application/json' } })))
+    }, { highWaterMark: 0 }), { headers: { 'content-type': 'application/json' } })))
     const response = await handle()
     const reader = response.body!.getReader()
     await readFrame(reader)
@@ -292,6 +292,9 @@ describe('long image request proxy transport', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(pulls).toBeLessThanOrEqual(3)
+    const pausedPulls = pulls
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(pulls).toBe(pausedPulls)
     await reader.cancel()
     expect(cancel).toHaveBeenCalledOnce()
   })
