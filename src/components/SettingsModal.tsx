@@ -262,7 +262,7 @@ multipart files 示例：
 - baseUrl：固定使用 "https://www.chream.me"。
 - model：模型 ID。如果 API 文档明确了默认模型，填入该值；否则使用 "gpt-image-2.5-sunburst"。
 - apiMode：固定为 "images"。
-- apiProxy：可选。仅同步自定义服务商可以设为 true，用于配合部署端 API 代理隐藏真实上游地址；包含 taskIdPath 或 poll 的异步任务配置不要开启，应用不支持异步自定义服务商走代理。
+- apiProxy：固定为 false。浏览器直接请求 API；导入配置中的 true 也会统一关闭。
 
 profiles 中不要包含 apiKey（用户导入后自行填写）。
 
@@ -352,9 +352,7 @@ export default function SettingsModal() {
   const activeProviderIsOpenAICompatible = isOpenAICompatibleProvider(draft, activeProfile.provider)
   const activeProviderUsesApiUrl = activeProviderIsOpenAICompatible
   const activeCustomProvider = draft.customProviders.find((provider) => provider.id === activeProfile.provider)
-  const activeProfileApiProxyEligible = isProfileApiProxyEligible(draft, activeProfile)
   const activeCustomProviderAsync = isAsyncCustomProvider(activeCustomProvider)
-  const apiProxyChecked = activeProfileApiProxyEligible && (apiProxyLocked || activeProfile.apiProxy)
   const defaultProviderOrder = ['openai', ...draft.customProviders.map(p => p.id)]
   const providerOrder = draft.providerOrder || defaultProviderOrder
 
@@ -1602,30 +1600,23 @@ export default function SettingsModal() {
                         />
                       </label>
 
-                      {apiProxyAvailable && activeProviderIsOpenAICompatible && !activeCustomProviderAsync && (
+                      {activeProviderIsOpenAICompatible && !activeCustomProviderAsync && (
                         <div className="apple-settings-card block p-4">
                           <div className="mb-1.5 flex items-center justify-between">
                             <span className="block text-sm text-gray-700 dark:text-gray-200">服务端转发</span>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (!apiProxyLocked) updateActiveProfile({ apiProxy: !activeProfile.apiProxy }, true)
-                              }}
-                              disabled={apiProxyLocked}
+                              disabled
                               className="apple-switch"
                               role="switch"
-                              aria-checked={apiProxyChecked}
+                              aria-checked={false}
                               aria-label="服务端转发"
                             >
                               <span className="apple-switch-thumb" />
                             </button>
                           </div>
                           <div data-selectable-text className="text-xs text-gray-500 dark:text-gray-500">
-                            {apiProxyLocked
-                              ? '部署端已锁定服务端转发，请求会经服务器转发。'
-                              : activeProfile.provider === 'openai'
-                                ? '新建配置默认开启，可手动关闭。服务器会转发上方 API 地址和密钥，修改地址不会关闭转发。'
-                                : '开启后，服务器会转发上方 API 地址和密钥，修改地址不会关闭转发。'}
+                            已固定关闭，浏览器直接请求 API 地址，不经过本应用服务器转发。
                           </div>
                         </div>
                       )}

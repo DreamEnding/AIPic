@@ -70,14 +70,14 @@ describe('createDefaultGrokProfile', () => {
 })
 
 describe('validateApiProfile', () => {
-  it('allows empty API URL when API proxy is enabled and available', () => {
+  it('requires API URL even when deployment flags enable the proxy', () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
 
     expect(validateApiProfile(createDefaultOpenAIProfile({
       baseUrl: '',
       apiKey: 'test-key',
       apiProxy: true,
-    }))).toBeNull()
+    }))).toBe('缺少 API URL')
   })
 
   it('still requires API URL when API proxy is unavailable', () => {
@@ -112,7 +112,7 @@ describe('mergeImportedSettings', () => {
       timeout: 120,
       apiMode: 'responses',
       codexCli: true,
-      apiProxy: true,
+      apiProxy: false,
     })
   })
 

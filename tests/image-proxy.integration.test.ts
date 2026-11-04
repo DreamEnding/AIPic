@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { proxyEnv } from './fixtures/proxy-env'
-import { onRequest } from '../functions/api-proxy/[[path]]'
 import { callImageApi } from '../src/lib/api'
 import { createDefaultGrokProfile, createDefaultOpenAIProfile, DEFAULT_SETTINGS } from '../src/lib/apiProfiles'
 import { DEFAULT_PARAMS } from '../src/types'
@@ -9,16 +7,11 @@ const image = 'aW1hZ2U='
 const jsonImage = JSON.stringify({ data: [{ b64_json: image }] })
 const sseImage = `data: ${JSON.stringify({ type: 'image_generation.completed', b64_json: image })}\n\n`
 
-function connectProxy(upstream: (init: RequestInit) => Promise<Response>) {
+function connectDirectUpstream(upstream: (init: RequestInit) => Promise<Response>) {
   const upstreamCalls: RequestInit[] = []
   const nativeFetch = globalThis.fetch
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     if (String(input).startsWith('data:')) return nativeFetch(input, init)
-    if (typeof input === 'string' && input.startsWith('/api-proxy/')) {
-      const request = new Request(`https://aipic.example${input}`, init)
-      request.headers.set('x-aipic-access-token', 'test-access')
-      return onRequest({ request, env: proxyEnv() } as never)
-    }
     expect(String(input)).toMatch(/^https:\/\/www.chream.me\/v1\//)
     upstreamCalls.push(init!)
     return upstream(init!)
@@ -26,14 +19,14 @@ function connectProxy(upstream: (init: RequestInit) => Promise<Response>) {
   return upstreamCalls
 }
 
-describe('GPT/Grok through actual Pages handler and client decoder', () => {
+describe('GPT/Grok direct requests and client decoder', () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.useRealTimers() })
 
   it.each(['gpt', 'grok'])('completes %s 4K after 650 seconds with an old saved 600 second setting', async (provider) => {
     vi.useFakeTimers()
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
     let signal!: AbortSignal
-    const calls = connectProxy(async (init) => {
+    const calls = connectDirectUpstream(async (init) => {
       signal = init.signal!
       await new Promise((resolve) => setTimeout(resolve, 650_000))
       return new Response(provider === 'gpt' ? sseImage : jsonImage, {
@@ -60,9 +53,9 @@ describe('GPT/Grok through actual Pages handler and client decoder', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('preserves multipart reference images for Grok editing through the keepalive transport', async () => {
+  it('preserves multipart reference images for direct Grok editing', async () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
-    const calls = connectProxy(async (init) => {
+    const calls = connectDirectUpstream(async (init) => {
       const data = await new Response(init.body, { headers: init.headers }).formData()
       expect(data.get('model')).toBe('grok-imagine-image')
       expect(data.get('size')).toBe('3840x2160')
@@ -82,14 +75,14 @@ describe('GPT/Grok through actual Pages handler and client decoder', () => {
 
   it('reports an upstream 524 and never resubmits the paid image generation', async () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
-    const calls = connectProxy(async () => new Response('<title>524: A timeout occurred</title>', {
+    const calls = connectDirectUpstream(async () => new Response('<title>524: A timeout occurred</title>', {
       status: 524, headers: { 'content-type': 'text/html' },
     }))
     const profile = createDefaultGrokProfile({ apiKey: 'test-key', apiProxy: true, baseUrl: 'https://api.openai.com/v1' })
     await expect(callImageApi({
       settings: { ...DEFAULT_SETTINGS, ...profile, profiles: [profile], activeProfileId: profile.id },
       params: { ...DEFAULT_PARAMS, size: '3840x2160' }, prompt: 'test', inputImageDataUrls: [],
-    })).rejects.toMatchObject({ status: 524, rawResponsePayload: expect.stringContaining('HTTP 524') })
+    })).rejects.toMatchObject({ status: 524, rawResponsePayload: expect.stringContaining('A timeout occurred') })
     expect(calls).toHaveLength(1)
   })
 })

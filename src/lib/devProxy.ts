@@ -94,8 +94,9 @@ export function readClientDevProxyConfig(): DevProxyConfig | null {
   )
 }
 
-export function isApiProxyAvailable(proxyConfig: DevProxyConfig | null = readClientDevProxyConfig()): boolean {
-  return readRuntimeEnv(import.meta.env.VITE_API_PROXY_AVAILABLE) === 'true' || Boolean(proxyConfig?.enabled)
+export function isApiProxyAvailable(_proxyConfig: DevProxyConfig | null = null): boolean {
+  // Browser requests always go directly to the API, regardless of deployment flags.
+  return false
 }
 
 export function isApiProxyLocked(proxyConfig: DevProxyConfig | null = readClientDevProxyConfig()): boolean {

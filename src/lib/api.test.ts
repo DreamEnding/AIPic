@@ -498,7 +498,7 @@ describe('callImageApi', () => {
     })
   })
 
-  it('uses the same-origin API proxy path when API proxy is enabled', async () => {
+  it('uses the API URL directly when an old saved configuration enables the proxy', async () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       data: [{ b64_json: 'aW1hZ2U=' }],
@@ -520,11 +520,11 @@ describe('callImageApi', () => {
     })
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api-proxy/images/generations',
+      'https://www.chream.me/v1/images/generations',
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({
-          'x-aipic-upstream': 'https://www.chream.me',
+          Authorization: 'Bearer test-key',
         }),
       }),
     )
@@ -618,7 +618,7 @@ describe('callImageApi', () => {
     })
   })
 
-  it('uses the same-origin API proxy path when API proxy is enabled and base URL is empty', async () => {
+  it('uses the fixed API URL directly when the saved URL is empty and proxy is enabled', async () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       data: [{ b64_json: 'aW1hZ2U=' }],
@@ -640,17 +640,17 @@ describe('callImageApi', () => {
     })
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api-proxy/images/generations',
+      'https://www.chream.me/v1/images/generations',
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({
-          'x-aipic-upstream': 'https://www.chream.me',
+          Authorization: 'Bearer test-key',
         }),
       }),
     )
   })
 
-  it('uses the same-origin API proxy path for sync custom providers', async () => {
+  it('uses the API URL directly for sync custom providers', async () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       data: [{ b64_json: 'aW1hZ2U=' }],
@@ -694,14 +694,16 @@ describe('callImageApi', () => {
     })
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api-proxy/custom/images',
+      'https://www.chream.me/v1/custom/images',
       expect.objectContaining({ method: 'POST' }),
     )
   })
 
-  it('rejects API proxy for async custom providers', async () => {
+  it('submits and polls async custom providers directly despite an old proxy setting', async () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
     const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ task_id: 'direct-task' }))
+      .mockResolvedValueOnce(Response.json({ status: 'done', data: [{ b64_json: 'aW1hZ2U=' }] }))
 
     await expect(callImageApi({
       settings: {
@@ -744,12 +746,14 @@ describe('callImageApi', () => {
       prompt: 'prompt',
       params: { ...DEFAULT_PARAMS },
       inputImageDataUrls: [],
-    })).rejects.toThrow('异步任务的自定义服务商')
+    })).resolves.toMatchObject({ images: ['data:image/png;base64,aW1hZ2U='] })
 
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://www.chream.me/v1/images/generations', expect.objectContaining({ method: 'POST' }))
+    expect(fetchMock).toHaveBeenNthCalledWith(2, 'https://www.chream.me/v1/images/tasks/direct-task', expect.objectContaining({ method: 'GET' }))
   })
 
-  it('uses the same-origin API proxy path when API proxy is locked', async () => {
+  it('uses the API URL directly even when the deployment locks the proxy on', async () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
     vi.stubEnv('VITE_API_PROXY_LOCKED', 'true')
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
@@ -772,7 +776,7 @@ describe('callImageApi', () => {
     })
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api-proxy/images/generations',
+      'https://www.chream.me/v1/images/generations',
       expect.objectContaining({ method: 'POST' }),
     )
   })

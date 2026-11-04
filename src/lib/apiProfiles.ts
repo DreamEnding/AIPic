@@ -14,11 +14,11 @@ import type {
   ReferenceImageEditAction,
 } from '../types'
 import { DEFAULT_AGENT_MAX_TOOL_ROUNDS, DEFAULT_STREAM_PARTIAL_IMAGES } from '../types'
-import { isApiProxyAvailable, shouldUseApiProxy } from './devProxy'
+import { shouldUseApiProxy } from './devProxy'
 import { DEFAULT_IMAGE_TIMEOUT_SECONDS, normalizeImageTimeoutSeconds } from './imageRequestTimeout'
 
 export const FIXED_API_URL = 'https://www.chream.me'
-const DEFAULT_OPENAI_API_PROXY = isApiProxyAvailable()
+const DEFAULT_OPENAI_API_PROXY = false
 const DEFAULT_OPENAI_STREAM_IMAGES = true
 const DEFAULT_BASE_URL = FIXED_API_URL
 export const DEFAULT_IMAGES_MODEL = 'gpt-image-2.5-sunburst'
@@ -290,10 +290,10 @@ export function createDefaultOpenAIProfile(overrides: Partial<ApiProfile> = {}):
     timeout: DEFAULT_API_TIMEOUT,
     apiMode: 'images',
     codexCli: false,
-    apiProxy: DEFAULT_OPENAI_API_PROXY,
     streamImages: DEFAULT_OPENAI_STREAM_IMAGES,
     streamPartialImages: DEFAULT_STREAM_PARTIAL_IMAGES,
     ...overrides,
+    apiProxy: false,
   }
 }
 
@@ -321,10 +321,10 @@ export function createDefaultFalProfile(overrides: Partial<ApiProfile> = {}): Ap
     timeout: DEFAULT_API_TIMEOUT,
     apiMode: 'images',
     codexCli: false,
-    apiProxy: false,
     streamImages: false,
     streamPartialImages: DEFAULT_STREAM_PARTIAL_IMAGES,
     ...overrides,
+    apiProxy: false,
   }
 }
 
@@ -336,7 +336,7 @@ export function switchApiProfileProvider(profile: ApiProfile, provider: ApiProvi
       model: profile.model,
       apiMode: profile.apiMode,
       codexCli: profile.codexCli,
-      apiProxy: profile.apiProxy,
+      apiProxy: false,
       responseFormatB64Json: profile.responseFormatB64Json,
       streamImages: profile.streamImages,
       streamPartialImages: profile.streamPartialImages,
@@ -384,7 +384,7 @@ export function switchApiProfileProvider(profile: ApiProfile, provider: ApiProvi
     model: savedDraft?.model ?? DEFAULT_IMAGES_MODEL,
     apiMode: savedDraft?.apiMode ?? profile.apiMode,
     codexCli: savedDraft?.codexCli ?? profile.codexCli,
-    apiProxy: savedDraft?.apiProxy ?? DEFAULT_OPENAI_API_PROXY,
+    apiProxy: false,
     responseFormatB64Json: savedDraft?.responseFormatB64Json,
     streamImages: savedDraft?.streamImages ?? (profile.provider === 'openai' ? profile.streamImages : DEFAULT_OPENAI_STREAM_IMAGES),
     streamPartialImages: savedDraft?.streamPartialImages ?? (profile.provider === 'openai' ? profile.streamPartialImages : DEFAULT_STREAM_PARTIAL_IMAGES),
@@ -408,7 +408,7 @@ function normalizeProviderDraft(input: unknown, provider: ApiProvider, customPro
     model,
     apiMode,
     codexCli: typeof input.codexCli === 'boolean' ? input.codexCli : fallback.codexCli,
-    apiProxy: typeof input.apiProxy === 'boolean' ? input.apiProxy : fallback.apiProxy,
+    apiProxy: false,
     responseFormatB64Json: input.responseFormatB64Json === true ? true : undefined,
     streamImages: typeof input.streamImages === 'boolean' ? input.streamImages : fallback.streamImages,
     streamPartialImages: normalizeStreamPartialImages(input.streamPartialImages, fallback.streamPartialImages),
@@ -443,7 +443,7 @@ export function normalizeApiProfile(input: unknown, fallback?: Partial<ApiProfil
     timeout: normalizeImageTimeoutSeconds(record.timeout, defaults.timeout),
     apiMode,
     codexCli: Boolean(record.codexCli),
-    apiProxy: typeof record.apiProxy === 'boolean' ? record.apiProxy : defaults.apiProxy,
+    apiProxy: false,
     responseFormatB64Json: record.responseFormatB64Json === true ? true : undefined,
     streamImages: typeof record.streamImages === 'boolean' ? record.streamImages : defaults.streamImages,
     streamPartialImages: normalizeStreamPartialImages(record.streamPartialImages, defaults.streamPartialImages),
@@ -475,7 +475,7 @@ export function normalizeSettings(input: Partial<AppSettings> | unknown): AppSet
     timeout: normalizeImageTimeoutSeconds(record.timeout),
     apiMode: record.apiMode === 'responses' ? 'responses' : 'images',
     codexCli: Boolean(record.codexCli),
-    apiProxy: typeof record.apiProxy === 'boolean' ? record.apiProxy : DEFAULT_OPENAI_API_PROXY,
+    apiProxy: false,
     responseFormatB64Json: record.responseFormatB64Json === true ? true : undefined,
     streamImages: typeof record.streamImages === 'boolean' ? record.streamImages : DEFAULT_OPENAI_STREAM_IMAGES,
     streamPartialImages: normalizeStreamPartialImages(record.streamPartialImages),
@@ -608,7 +608,7 @@ export function getActiveApiProfile(settings: Partial<AppSettings> | unknown): A
     timeout: normalizeImageTimeoutSeconds(record.timeout, profile.timeout),
     apiMode: record.apiMode === 'images' || record.apiMode === 'responses' ? record.apiMode : profile.apiMode,
     codexCli: typeof record.codexCli === 'boolean' ? record.codexCli : profile.codexCli,
-    apiProxy: typeof record.apiProxy === 'boolean' ? record.apiProxy : profile.apiProxy,
+    apiProxy: false,
     streamImages: typeof record.streamImages === 'boolean' ? record.streamImages : profile.streamImages,
     streamPartialImages: normalizeStreamPartialImages(record.streamPartialImages, profile.streamPartialImages),
   }
