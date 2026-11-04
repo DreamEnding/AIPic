@@ -1,7 +1,8 @@
 import type * as React from 'react'
+import { removeMultipleTasks, useStore } from '../../store'
 import { formatElapsed, formatStatus, truncateMiddle } from '../../services/retouch-model'
 import type { ApiProfile, TaskParams, TaskRecord } from '../../types'
-import { SettingsIcon } from '../icons'
+import { SettingsIcon, TrashIcon } from '../icons'
 import { HistoryThumb, OutputImage } from './Canvas'
 
 interface Props {
@@ -21,32 +22,62 @@ interface Props {
 }
 
 export default function RetouchHistory({ historyTitle, retouchTasks, historyTasks, selectedHistoryTaskId, setCompareEnabled, setSelectedHistoryTaskId, showToast, params, currentWorkSummary, prompt, currentPromptFallback, visibleTask, activeProfile }: Props) {
+  const setConfirmDialog = useStore((s) => s.setConfirmDialog)
+  const requestDelete = (task?: TaskRecord) => {
+    const taskIds = task ? [task.id] : retouchTasks.map((item) => item.id)
+    if (!taskIds.length) return
+    setConfirmDialog({
+      title: task ? '删除记录' : '清空历史',
+      message: `${task ? '确定要删除这条记录吗？' : `确定要清空全部 ${taskIds.length} 条生成和修图历史吗？`}关联的图片资源也会被清理（如果没有其他任务引用）。`,
+      confirmText: task ? '确认删除' : '清空历史',
+      action: async () => {
+        await removeMultipleTasks(taskIds)
+        if (selectedHistoryTaskId && taskIds.includes(selectedHistoryTaskId)) {
+          setCompareEnabled(false)
+          setSelectedHistoryTaskId(null)
+        }
+      },
+    })
+  }
+
   return (
     <aside className="retouch-output-panel">
       <div className="retouch-section-heading">
         <span>{historyTitle}</span>
-        <strong>{retouchTasks.length ? `${retouchTasks.length} 条` : '暂无'}</strong>
+        <div className="flex items-center gap-2">
+          <strong>{retouchTasks.length ? `${retouchTasks.length} 条` : '暂无'}</strong>
+          <button type="button" className="apple-button retouch-history-clear" data-tone="danger" disabled={!retouchTasks.length} onClick={() => requestDelete()}>
+            清空历史
+          </button>
+        </div>
       </div>
       <div className="retouch-history-list">
         {historyTasks.length ? (
           historyTasks.map((task) => (
-            <button
+            <div
               key={task.id}
-              type="button"
               className={`retouch-history-card ${selectedHistoryTaskId === task.id ? 'is-active' : ''}`}
-              aria-pressed={selectedHistoryTaskId === task.id}
-              onClick={() => {
-                setCompareEnabled(false)
-                setSelectedHistoryTaskId(task.id)
-                showToast(`已切换到 ${new Date(task.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} 的${task.inputImageIds.length ? '修图' : '生成'}记录`, 'success')
-              }}
             >
-              <HistoryThumb task={task} />
-              <span>
-                <strong>{formatStatus(task.status)} · {task.outputImages.length || task.params.n} 张</strong>
-                <small>{truncateMiddle(task.prompt, 30)}</small>
-              </span>
-            </button>
+              <button
+                type="button"
+                className="retouch-history-select"
+                aria-pressed={selectedHistoryTaskId === task.id}
+                onClick={() => {
+                  setCompareEnabled(false)
+                  setSelectedHistoryTaskId(task.id)
+                  showToast(`已切换到 ${new Date(task.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} 的${task.inputImageIds.length ? '修图' : '生成'}记录`, 'success')
+                }}
+              >
+                <HistoryThumb task={task} />
+                <span>
+                  <strong>{formatStatus(task.status)} · {task.outputImages.length || task.params.n} 张</strong>
+                  <small>{truncateMiddle(task.prompt, 30)}</small>
+                </span>
+              </button>
+              <button type="button" className="apple-icon-button" data-tone="danger" title="删除记录" aria-label={`删除记录：${task.prompt || '未命名'}`} onClick={() => requestDelete(task)}>
+                <TrashIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
           ))
         ) : (
           <div className="retouch-empty-history">每一次创作，都会保存在这里。</div>

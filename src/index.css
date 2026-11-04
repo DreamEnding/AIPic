@@ -811,13 +811,15 @@ html:has([data-home-main]), body:has([data-home-main]), #root:has([data-home-mai
 .retouch-submit-main { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; gap: 12px; }
 
 /* History and result details. */
+.retouch-history-clear { min-height: 28px; padding: 0 8px; border-radius: 8px; font-size: 12px; }
 .retouch-history-list { display: flex; flex-direction: row; flex: 1 1 auto; gap: 8px; min-height: 0; overflow-x: auto; overflow-y: hidden; padding: 2px; overscroll-behavior: contain; }
-.retouch-history-card { display: grid; grid-template-columns: 44px minmax(0,1fr); align-items: center; gap: 10px; flex: 0 0 192px; min-height: 64px; padding: 8px; border: 1px solid var(--apple-border); border-radius: 12px; color: var(--apple-ink); background: var(--apple-surface); text-align: left; }
+.retouch-history-card { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px; flex: 0 0 192px; min-height: 64px; padding: 8px; border: 1px solid var(--apple-border); border-radius: 12px; color: var(--apple-ink); background: var(--apple-surface); text-align: left; }
+.retouch-history-select { display: grid; grid-template-columns: 44px minmax(0,1fr); align-items: center; gap: 10px; min-width: 0; text-align: left; }
 .retouch-history-card:hover { border-color: var(--apple-border-strong); background: var(--apple-surface-secondary); }
 .retouch-history-card.is-active { border-color: var(--apple-accent-border); background: var(--apple-accent-soft); }
 .retouch-history-thumb { display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 8px; background: var(--apple-surface-secondary); color: var(--apple-secondary); }
 .retouch-history-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.retouch-history-card > span { display: grid; gap: 4px; min-width: 0; }
+.retouch-history-select > span { display: grid; gap: 4px; min-width: 0; }
 .retouch-history-card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--apple-ink); font-size: 12px; font-weight: 550; }
 .retouch-history-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--apple-secondary); font-size: 10px; }
 .retouch-empty-history, .retouch-empty-result { display: grid; place-items: center; flex: 1; min-height: 64px; padding: 12px; border: 1px dashed var(--apple-border); border-radius: 12px; color: var(--apple-secondary); font-size: 12px; text-align: center; }

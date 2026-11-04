@@ -26,7 +26,9 @@ afterEach(() => {
 describe('fixed API endpoint', () => {
   it('uses the fixed address and recommended model by default', () => {
     expect(DEFAULT_SETTINGS.baseUrl).toBe('https://www.chream.me')
-    expect(DEFAULT_IMAGES_MODEL).toBe('gpt-image-2.5')
+    expect(DEFAULT_IMAGES_MODEL).toBe('gpt-image-2.5-sunburst')
+    expect(createDefaultOpenAIProfile().model).toBe(DEFAULT_IMAGES_MODEL)
+    expect(DEFAULT_SETTINGS.model).toBe(DEFAULT_IMAGES_MODEL)
   })
 
   it('ignores an old saved API address for active OpenAI-compatible requests', () => {
@@ -48,7 +50,7 @@ describe('fixed API endpoint', () => {
     expect(settings.profiles).toHaveLength(1)
     expect(settings.profiles[0].provider).toBe('openai')
     expect(settings.profiles[0].apiKey).toBe('')
-    expect(settings.profiles[0].model).toBe('gpt-image-2.5')
+    expect(settings.profiles[0].model).toBe('gpt-image-2.5-sunburst')
     expect(getActiveApiProfile(saved).apiKey).toBe('')
   })
 })
