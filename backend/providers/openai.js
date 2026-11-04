@@ -1,4 +1,7 @@
 // Adapted from FlyReq Image Studio; AGPL-3.0-only. See ../LICENSE.
+// Match the FormData implementation to undici.fetch; Node's global FormData is sent as plain text.
+const { FormData } = require('undici');
+
 function createOpenaiAdapter({ validateEnumValue, GPT_IMAGE_QUALITIES, GPT_IMAGE_STYLES, GPT_IMAGE_BACKGROUNDS, GPT_IMAGE_OUTPUT_FORMATS, DEFAULT_GPT_IMAGE_ADVANCED_PARAMS, readImageEventStream, formatImageUpstreamError, resolveFlyreqApiBaseUrl, appendProtocolApiPath, getImageUpstreamLogOptions, logImageRequestUrl, logImageUpstreamRequest, fetchWithTimeout, logImageUpstreamResponse }) {
 function normalizeGptImageAdvancedParams(params = {}) {
   const quality = validateEnumValue(params.gptImageQuality, GPT_IMAGE_QUALITIES, 'quality');
