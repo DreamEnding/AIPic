@@ -43,6 +43,13 @@ function newId(prefix: string) {
 }
 
 const ADD_CUSTOM_PROVIDER_VALUE = '__add_custom_provider__'
+const OPENAI_IMAGE_MODELS = [
+  'gpt-image-2.5-flare',
+  'gpt-image-2.5-sunburst',
+  'gpt-image-2.6',
+  'gpt-image-2.6-flare',
+  'gpt-image-2.6-sunburst',
+]
 const COPY_IMPORT_URL_OPTIONS_STORAGE_KEY = 'gpt-image-playground.copy-import-url-options'
 
 const DEFAULT_COPY_IMPORT_URL_OPTIONS = {
@@ -1542,25 +1549,26 @@ export default function SettingsModal() {
                   <span>模型 ID</span>
                   <small className="text-xs font-normal text-[var(--apple-secondary)]">当前请求会使用这个模型</small>
                 </span>
-                <div className="relative">
-                  <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-medium tracking-wide text-[var(--apple-secondary)]">MODEL</span>
-                  <input
+                {activeProfile.provider === 'openai' && activeProfile.apiMode === 'images' ? (
+                  <Select
                     value={activeProfile.model}
-                    list={activeProfile.provider === 'openai' && activeProfile.apiMode === 'images' ? 'openai-image-models' : undefined}
-                    onChange={(e) => updateActiveProfile({ model: e.target.value })}
-                    onBlur={(e) => commitActiveProfilePatch({ model: e.target.value })}
-                    type="text"
-                    placeholder={activeProfile.provider === 'fal' ? DEFAULT_FAL_MODEL : getDefaultModelForMode(activeProfile.apiMode ?? DEFAULT_SETTINGS.apiMode)}
-                    className="apple-settings-input w-full pr-16 font-mono text-sm"
+                    onChange={(value) => updateActiveProfile({ model: String(value) }, true)}
+                    options={[...new Set([...OPENAI_IMAGE_MODELS, activeProfile.model])].map((model) => ({ label: model, value: model }))}
+                    className="apple-settings-input w-full font-mono text-sm"
                   />
-                  <datalist id="openai-image-models">
-                    <option value="gpt-image-2.6-sunburst">Sunburst · 精细创作</option>
-                    <option value="gpt-image-2.6-flare">Flare · 快速迭代</option>
-                    <option value="gpt-image-2.5-sunburst" />
-                    <option value="gpt-image-2.5-flare" />
-                    <option value="gpt-image-2" />
-                  </datalist>
-                </div>
+                ) : (
+                  <div className="relative">
+                    <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-medium tracking-wide text-[var(--apple-secondary)]">MODEL</span>
+                    <input
+                      value={activeProfile.model}
+                      onChange={(e) => updateActiveProfile({ model: e.target.value })}
+                      onBlur={(e) => commitActiveProfilePatch({ model: e.target.value })}
+                      type="text"
+                      placeholder={activeProfile.provider === 'fal' ? DEFAULT_FAL_MODEL : getDefaultModelForMode(activeProfile.apiMode ?? DEFAULT_SETTINGS.apiMode)}
+                      className="apple-settings-input w-full pr-16 font-mono text-sm"
+                    />
+                  </div>
+                )}
                 <div data-selectable-text className="mt-1 text-xs text-gray-600 dark:text-gray-400">
                   {activeProfile.provider === 'fal' ? (
                     <>默认 <code className="rounded bg-white px-1.5 py-0.5 font-mono text-gray-800 ring-1 ring-gray-200 dark:bg-white/[0.08] dark:text-gray-200 dark:ring-white/[0.08]">{DEFAULT_FAL_MODEL}</code></>

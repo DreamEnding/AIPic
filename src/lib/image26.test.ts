@@ -14,7 +14,7 @@ function settings(model = 'gpt-image-2.6-sunburst') {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs() })
 
 describe('GPT Image 2.6', () => {
-  it.each(['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'])('sends complexity and extended quality to %s', async (model) => {
+  it.each(['gpt-image-2.6', 'gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'])('sends complexity and extended quality to %s', async (model) => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ data: [{ b64_json: 'AA==' }], complexity: 'medium', quality: 'max' }))
     const result = await callImageApi({ settings: settings(model), prompt: 'test', params: { ...DEFAULT_PARAMS, complexity: 'medium', quality: 'max' }, inputImageDataUrls: [] })
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ model, complexity: 'medium', quality: 'max', stream: true })
@@ -86,12 +86,12 @@ describe('GPT Image 2.6', () => {
     expect(body).not.toHaveProperty('gptImageOutputCompression')
   })
 
-  it.each(['gpt-image-2.6-sunburst', 'gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2.5-flare-2026-09-08'])('sends markup as a separate PNG for %s without unsupported complexity', async (model) => {
+  it.each(['gpt-image-2.6', 'gpt-image-2.6-sunburst', 'gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2.5-flare-2026-09-08'])('sends markup as a separate PNG for %s without unsupported complexity', async (model) => {
     vi.spyOn(canvasImage, 'imageDataUrlToPngBlob').mockResolvedValue(new Blob(['primary'], { type: 'image/png' }))
     vi.spyOn(canvasImage, 'dataUrlToBlob').mockResolvedValue(new Blob(['reference'], { type: 'image/jpeg' }))
     const markup = vi.spyOn(canvasImage, 'maskDataUrlToMarkupBlob').mockResolvedValue(new Blob(['overlay'], { type: 'image/png' }))
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ data: [{ b64_json: 'AA==' }] }))
-    const complexity = model.startsWith('gpt-image-2.6-') ? 'low' as const : undefined
+    const complexity = model === 'gpt-image-2.6' || model.startsWith('gpt-image-2.6-') ? 'low' as const : undefined
     await callImageApi({ settings: settings(model), prompt: 'recolor circled vase', params: { ...DEFAULT_PARAMS, edit_mode: 'markup', complexity }, inputImageDataUrls: ['primary-data', 'reference-data'], maskDataUrl: 'mask-data' })
     const body = fetchMock.mock.calls[0][1]?.body as FormData
     expect(body.get('mask')).toBeNull()

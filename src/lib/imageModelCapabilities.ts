@@ -1,7 +1,7 @@
 import type { ApiProfile, TaskParams } from '../types'
 
 export function isGptImage26Model(model: string) {
-  return /^gpt-image-2\.6-(sunburst|flare)$/.test(model)
+  return /^gpt-image-2\.6(?:-(sunburst|flare))?$/.test(model)
 }
 
 export function supportsImage26Features(profile: ApiProfile) {
@@ -27,7 +27,7 @@ export function isLossyImageFormat(format: TaskParams['output_format']) {
 export function validateImageFeatureParams(params: TaskParams, profile: ApiProfile, images: string[], hasMask = false) {
   const specialFormat = isGenerationOnlyFormat(params.output_format)
   if ((specialFormat || params.complexity !== undefined || params.frame_count !== undefined || params.frame_duration_ms !== undefined) && !supportsImage26Features(profile)) {
-    throw new Error('这些功能需要 GPT-Image-2.6 Sunburst / Flare 的 Images API，且需关闭 Codex 兼容模式。')
+    throw new Error('这些功能需要 GPT-Image-2.6 的 Images API，且需关闭 Codex 兼容模式。')
   }
   if (params.edit_mode === 'markup' && !supportsMarkupEdits(profile)) throw new Error('标注引导需要 GPT-Image-2.5 / 2.6 的 Images API，且需关闭 Codex 兼容模式。')
   if (params.complexity !== undefined && !['low', 'medium', 'high'].includes(params.complexity)) throw new Error('复杂度必须为 low、medium 或 high。')

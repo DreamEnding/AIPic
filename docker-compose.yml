@@ -1,6 +1,6 @@
 services:
   aipic:
-    image: "${AIPIC_IMAGE:-aipic:0.5.0}"
+    image: "${AIPIC_IMAGE:-aipic:0.5.1}"
     build:
       context: .
       dockerfile: deploy/Dockerfile

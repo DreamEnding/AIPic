@@ -22,12 +22,23 @@ function renderOutput(profile: ApiProfile, params: TaskParams = DEFAULT_PARAMS) 
 }
 
 describe('model-specific image controls', () => {
-  it.each(['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'])('shows all supported generation controls for %s', (model) => {
+  it.each(['gpt-image-2.6', 'gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'])('shows all supported generation controls for %s', (model) => {
     const html = renderOutput(createDefaultOpenAIProfile({ model }), { ...DEFAULT_PARAMS, output_format: 'gif' })
     for (const label of ['>SVG<', '>GIF<', '>超高<', '>极致<', '复杂度', '动画帧数', '每帧时长']) expect(html).toContain(label)
   })
 
-  it.each(['gpt-image-2', 'gpt-image-2-2026-04-21', 'gpt-image-1.5', 'gpt-image-1-mini', 'gpt-image-1', 'grok-imagine-image', 'unknown-model'])('hides unsupported controls for %s even with stale 2.6 parameters', (model) => {
+  it('preserves GPT Image 2.6 feature parameters and shows markup controls for the base model', () => {
+    const profile = createDefaultOpenAIProfile({ model: 'gpt-image-2.6' })
+    const settings = normalizeSettings({ ...DEFAULT_SETTINGS, profiles: [profile], activeProfileId: profile.id })
+    const params: TaskParams = { ...DEFAULT_PARAMS, output_format: 'gif', complexity: 'medium', frame_count: 12, frame_duration_ms: 150, quality: 'max' }
+    expect(normalizeParamsForSettings(params, settings)).toMatchObject(params)
+    expect(renderToStaticMarkup(<Image26Options profile={profile} params={DEFAULT_PARAMS} setParams={vi.fn()} isTextToImage={false} />)).toContain('标注引导')
+    const editParams: TaskParams = { ...DEFAULT_PARAMS, edit_mode: 'markup', complexity: 'high', quality: 'max' }
+    expect(normalizeParamsForSettings(editParams, settings, { hasInputImages: true })).toMatchObject(editParams)
+    expect(() => validateImageFeatureParams(editParams, profile, ['data:image/png;base64,AA=='], true)).not.toThrow()
+  })
+
+  it.each(['gpt-image-2', 'gpt-image-2-2026-04-21', 'gpt-image-1.5', 'gpt-image-1-mini', 'gpt-image-1', 'gpt-image-2.60', 'gpt-image-2.6-unknown', 'grok-imagine-image', 'unknown-model'])('hides unsupported controls for %s even with stale 2.6 parameters', (model) => {
     const profile = createDefaultOpenAIProfile({ model })
     const params: TaskParams = { ...DEFAULT_PARAMS, output_format: 'gif', complexity: 'high', frame_count: 12, frame_duration_ms: 150, quality: 'max', edit_mode: 'markup' }
     const html = renderOutput(profile, params) + renderToStaticMarkup(<Image26Options profile={profile} params={params} setParams={vi.fn()} isTextToImage={false} />)

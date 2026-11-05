@@ -1432,7 +1432,7 @@ function validateCreatePayload(body) {
   if (body.imageApiFlavor === 'xai-imagine' && upstreamUrl.hostname !== 'api.x.ai') delete body.imageApiFlavor;
   if (body.customSize && !parseImageSize(body.customSize)) throw new Error('自定义图片尺寸无效');
   if (body.mask !== undefined && (!body.mask || typeof body.mask.data !== 'string' || !body.mask.data)) throw new Error('蒙版图片数据无效');
-  const isImage26 = body.protocol === 'openai' && /^gpt-image-2\.6-(sunburst|flare)$/.test(body.model);
+  const isImage26 = body.protocol === 'openai' && /^gpt-image-2\.6(?:-(sunburst|flare))?$/.test(body.model);
   const supportsMarkup = isImage26 || (body.protocol === 'openai' && /^gpt-image-2\.5-(sunburst|flare)(?:-\d{4}-\d{2}-\d{2})?$/.test(body.model));
   const specialFormat = body.gptImageOutputFormat === 'svg' || body.gptImageOutputFormat === 'gif';
   if ((specialFormat || body.gptImageComplexity !== undefined || body.gptImageFrameCount !== undefined || body.gptImageFrameDurationMs !== undefined) && !isImage26) throw new Error('这些功能需要 GPT-Image-2.6');

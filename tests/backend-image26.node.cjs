@@ -33,7 +33,7 @@ test('GPT Image 2.6 task queue validates features and preserves SVG/GIF and mark
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     assert.ok(ready, logs);
-    for (const [format, model] of [['svg', base.model], ['gif', base.model], ['png', base.model], ['png', 'gpt-image-2.5-sunburst'], ['png', 'gpt-image-2.5-flare-2026-09-08']]) {
+    for (const [format, model] of [['svg', base.model], ['gif', base.model], ['png', base.model], ['svg', 'gpt-image-2.6'], ['gif', 'gpt-image-2.6'], ['png', 'gpt-image-2.6'], ['png', 'gpt-image-2.5-sunburst'], ['png', 'gpt-image-2.5-flare-2026-09-08']]) {
       const payload = { ...base, model, ...(model.startsWith('gpt-image-2.5-') ? { gptImageComplexity: undefined } : {}), gptImageOutputFormat: format, streamImages: format !== 'png', streamPartialImages: 3, ...(format !== 'png' ? { gptImageOutputCompression: 75 } : {}), ...(format === 'gif' ? { customSize: '512x512', gptImageFrameCount: 12, gptImageFrameDurationMs: 150 } : {}), ...(format === 'png' ? { mode: 'image-to-image', images: [{ data: png.toString('base64'), mimeType: 'image/png' }], markup: { data: png.toString('base64'), mimeType: 'image/png' } } : {}) };
       const submitted = await request('/api/flyreq/tasks', { method: 'POST', body: JSON.stringify(payload) });
       assert.equal(submitted.status, 202, await submitted.clone().text());
@@ -70,7 +70,7 @@ test('GPT Image 2.6 task queue validates features and preserves SVG/GIF and mark
     const db = new Database(path.join(directory, 'tasks.sqlite'));
     try {
       const snapshots = db.prepare('SELECT request_json FROM tasks').all().map(row => row.request_json);
-      assert.equal(snapshots.length, 5);
+      assert.equal(snapshots.length, 8);
       assert.ok(snapshots.every(snapshot => !snapshot.includes('fixture-secret') && !snapshot.includes(png.toString('base64'))));
     } finally { db.close(); }
   } finally {
