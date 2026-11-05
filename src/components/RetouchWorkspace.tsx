@@ -13,6 +13,7 @@ import RetouchCanvas from './retouch/CanvasPanel'
 import RetouchHistory from './retouch/History'
 import RetouchOutputSettings from './retouch/OutputSettings'
 import RetouchSidebar from './retouch/Sidebar'
+import { getChangedParams, normalizeParamsForSettings } from '../lib/paramCompatibility'
 
 function getApiDisplayLabel(value: string) {
   if (!value || value === '未填写 API 地址') return value
@@ -88,6 +89,10 @@ export default function RetouchWorkspace() {
   const currentInputSignature = currentInputIds.join('|')
   const hasCurrentInput = currentInputIds.length > 0
   const isTextToImageMode = generationMode === 'text'
+  useEffect(() => {
+    const patch = getChangedParams(params, normalizeParamsForSettings(params, settings, { hasInputImages: !isTextToImageMode && inputImages.length > 0 }))
+    if (Object.keys(patch).length) setParams(patch)
+  }, [params, settings, isTextToImageMode, inputImages.length, setParams])
   const isImageEditMode = generationMode === 'edit'
   const latestTaskForCurrentInput = hasCurrentInput
     ? retouchTasks.find((task) =>
@@ -693,6 +698,7 @@ export default function RetouchWorkspace() {
                 activeProfile={activeProfile}
                 qualityLocked={qualityLocked}
                 effectiveQuality={effectiveQuality}
+                isTextToImage={isTextToImageMode || inputImages.length === 0}
                 handleSubmit={handleSubmit}
                 submitLabel={submitLabel}
               />
@@ -732,6 +738,7 @@ export default function RetouchWorkspace() {
       {showSizePicker && (
         <SizePickerModal
           currentSize={params.size}
+          outputFormat={params.output_format}
           onSelect={(size, ratio) => {
             setSelectedOutputRatio(ratio ? { size, ratio } : null)
             setParams({ size })

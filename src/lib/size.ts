@@ -58,10 +58,14 @@ function normalizeDimensions(width: number, height: number) {
   return { width: normalizedWidth, height: normalizedHeight }
 }
 
-export function normalizeImageSize(size: string) {
+export function normalizeImageSize(size: string, outputFormat?: string) {
   const trimmed = size.trim()
   const match = trimmed.match(SIZE_PATTERN)
   if (!match) return trimmed
+
+  if (outputFormat === 'gif') {
+    return `${Math.min(MAX_EDGE, roundToMultiple(Number(match[1]), SIZE_MULTIPLE))}x${Math.min(MAX_EDGE, roundToMultiple(Number(match[2]), SIZE_MULTIPLE))}`
+  }
 
   const { width, height } = normalizeDimensions(Number(match[1]), Number(match[2]))
   return `${width}x${height}`

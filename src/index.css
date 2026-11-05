@@ -774,6 +774,7 @@ html:has([data-home-main]), body:has([data-home-main]), #root:has([data-home-mai
 .retouch-segment-group[aria-label='输出数量'], .retouch-segment-group[aria-label='生成模式'] { grid-template-columns: 36px repeat(2,minmax(0,1fr)); }
 .retouch-segment-group[aria-label='输出尺寸'], .retouch-segment-group[aria-label='修图质量'] { grid-template-columns: 36px repeat(4,minmax(0,1fr)); }
 .retouch-segment-group > span { align-self: center; padding-left: 5px; color: var(--apple-secondary); font-size: 12px; font-weight: 500; }
+.retouch-segment-group[data-expanded='true'] > span { grid-row: span 2; }
 .retouch-segment-group > button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 36px; border: 1px solid transparent; border-radius: 8px; color: var(--apple-secondary); padding: 5px 3px; font-size: 12px; font-weight: 500; }
 .retouch-segment-group > button:hover { color: var(--apple-ink); background: var(--apple-hover); }
 .retouch-segment-group > button.is-active { border-color: var(--apple-border); background: var(--apple-surface); color: var(--apple-ink); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
@@ -899,6 +900,7 @@ body:has([data-home-main]) .toast-enter { top: calc(24px + var(--safe-area-top))
   .retouch-segment-group[aria-label='输出数量'], .retouch-segment-group[aria-label='生成模式'] { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .retouch-segment-group[aria-label='输出尺寸'], .retouch-segment-group[aria-label='修图质量'] { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .retouch-segment-group > span { grid-column: 1/-1; padding: 6px 8px 3px; font-size: 12px; }
+  .retouch-segment-group[data-expanded='true'] > span { grid-row: auto; }
   .retouch-segment-group > button, .retouch-mode-switch > button { min-height: 44px; }
   .retouch-segment-group > button strong { font-size: 12px; }
   .retouch-history-list { min-height: 80px; flex: 0 0 auto; }
@@ -938,6 +940,7 @@ body:has([data-home-main]) .toast-enter { top: calc(24px + var(--safe-area-top))
   .retouch-segment-group[aria-label='输出数量'], .retouch-segment-group[aria-label='生成模式'] { grid-template-columns: 40px repeat(2,minmax(0,1fr)); }
   .retouch-segment-group[aria-label='输出尺寸'], .retouch-segment-group[aria-label='修图质量'] { grid-template-columns: 40px repeat(4,minmax(0,1fr)); }
   .retouch-segment-group > span { grid-column: auto; padding: 0 3px; font-size: 12px; }
+  .retouch-segment-group[data-expanded='true'] > span { grid-row: span 2; }
   .retouch-output-panel > .retouch-result-strip { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .retouch-output-panel { padding-bottom: max(24px,var(--safe-area-bottom)); }
   .apple-settings { border-radius: 20px; }

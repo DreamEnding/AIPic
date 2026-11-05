@@ -91,13 +91,13 @@ const DEFAULT_PLATFORM_BRANDING = {
   platformVersion: process.env.APP_VERSION || require(path.join(BACKEND_DIR, '..', 'package.json')).version || '0.0.0',
 };
 const DEFAULT_IMAGE_MODEL_DEPLOYMENT_CONFIG = {
-  id: 'flyreq-gpt-image-2.5',
+  id: 'flyreq-gpt-image-2.6',
   protocol: 'openai',
   name: 'OpenAI',
   modelId: '',
   usesPresetModelId: true,
   baseUrl: 'https://www.chream.me',
-  builtinPreset: 'gpt-image-2.5',
+  builtinPreset: 'gpt-image-2.6',
   maxRefImages: 16,
   maxOutputSize: '4K',
   supportsAdvancedParams: true,
@@ -124,7 +124,7 @@ const DEFAULT_VIDEO_WORKSPACE_CONFIG = {
 };
 const BUILTIN_IMAGE_PRESET_IDS = new Set([
   'gemini-2.5-flash-image', 'gemini-3-pro-image-preview', 'gemini-3.1-flash-image-preview',
-  'gemini-3.1-flash-lite-image', 'gpt-image-2', 'gpt-image-2.5', 'grok-imagine-image', 'grok-imagine-image-quality',
+  'gemini-3.1-flash-lite-image', 'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'grok-imagine-image', 'grok-imagine-image-quality',
 ]);
 const DEFAULT_OUTBOUND_USER_AGENT = 'FlyReq-Image-Studio/1.5.1';
 
@@ -438,10 +438,10 @@ const XAI_IMAGINE_MAX_RETRIES = 1;
 const XAI_IMAGINE_DEFAULT_RETRY_DELAY_MS = 1000;
 // 开源版：不再硬编码模型列表，由前端通过 protocol 字段指定协议类型
 const VALID_PROTOCOLS = new Set(['google', 'openai']);
-const GPT_IMAGE_QUALITIES = new Set(['auto', 'high', 'medium', 'low']);
+const GPT_IMAGE_QUALITIES = new Set(['auto', 'high', 'medium', 'low', 'xhigh', 'max']);
 const GPT_IMAGE_STYLES = new Set(['auto', 'vivid', 'natural']);
 const GPT_IMAGE_BACKGROUNDS = new Set(['auto', 'transparent', 'opaque']);
-const GPT_IMAGE_OUTPUT_FORMATS = new Set(['png', 'jpeg', 'webp']);
+const GPT_IMAGE_OUTPUT_FORMATS = new Set(['png', 'jpeg', 'webp', 'svg', 'gif']);
 const IMAGE_OUTPUT_SIZES = new Set(['auto', '512', '1K', '2K', '4K']);
 const IMAGE_API_FLAVORS = new Set(['xai-imagine']);
 const XAI_IMAGINE_OUTPUT_SIZES = new Set(['1K', '2K']);
@@ -467,6 +467,7 @@ const IMAGE_DIR = process.env.FLYREQ_IMAGE_DIR || path.join(BACKEND_DIR, 'flyreq
 const VIDEO_DIR = process.env.FLYREQ_VIDEO_DIR || path.join(BACKEND_DIR, 'flyreq-videos');
 const taskRefImages = new Map();
 const taskRefMasks = new Map();
+const taskRefMarkups = new Map();
 const taskVideoFiles = new Map();
 const videoTaskAbortControllers = new Map();
 
@@ -598,10 +599,10 @@ function resolveDefaultImageModelConfig(env = getRuntimeEnv()) {
   const isXaiImagine = builtinPreset === 'grok-imagine-image' || builtinPreset === 'grok-imagine-image-quality';
   const configuredModelId = String(env.FLYREQ_DEFAULT_IMAGE_MODEL_MODEL_ID || '').trim().slice(0, 200);
   const usesPresetModelId = !configuredModelId;
-  const supportsAdvancedParams = protocol === 'openai' && (builtinPreset === 'gpt-image-2' || builtinPreset === 'gpt-image-2.5')
+  const supportsAdvancedParams = protocol === 'openai' && ['gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6'].includes(builtinPreset)
     ? parseBooleanEnv(env.FLYREQ_DEFAULT_IMAGE_MODEL_SUPPORTS_ADVANCED_PARAMS, DEFAULT_IMAGE_MODEL_DEPLOYMENT_CONFIG.supportsAdvancedParams)
     : false;
-  const streamImages = protocol === 'openai' && (builtinPreset === 'gpt-image-2' || builtinPreset === 'gpt-image-2.5')
+  const streamImages = protocol === 'openai' && ['gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6'].includes(builtinPreset)
     ? parseBooleanEnv(env.FLYREQ_DEFAULT_IMAGE_MODEL_STREAM_IMAGES, DEFAULT_IMAGE_MODEL_DEPLOYMENT_CONFIG.streamImages)
     : false;
   return {
@@ -742,6 +743,7 @@ function cleanupTaskRuntimeState(taskId) {
   apiKeys.delete(taskId);
   taskRefImages.delete(taskId);
   taskRefMasks.delete(taskId);
+  taskRefMarkups.delete(taskId);
   taskVideoFiles.delete(taskId);
   videoTaskAbortControllers.delete(taskId);
   taskSources.delete(taskId);
@@ -997,6 +999,7 @@ function getContentType(filePath) {
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
+    '.gif': 'image/gif',
     '.svg': 'image/svg+xml',
     '.ico': 'image/x-icon',
     '.txt': 'text/plain; charset=utf-8',
@@ -1429,6 +1432,28 @@ function validateCreatePayload(body) {
   if (body.imageApiFlavor === 'xai-imagine' && upstreamUrl.hostname !== 'api.x.ai') delete body.imageApiFlavor;
   if (body.customSize && !parseImageSize(body.customSize)) throw new Error('自定义图片尺寸无效');
   if (body.mask !== undefined && (!body.mask || typeof body.mask.data !== 'string' || !body.mask.data)) throw new Error('蒙版图片数据无效');
+  const isImage26 = body.protocol === 'openai' && /^gpt-image-2\.6-(sunburst|flare)$/.test(body.model);
+  const supportsMarkup = isImage26 || (body.protocol === 'openai' && /^gpt-image-2\.5-(sunburst|flare)(?:-\d{4}-\d{2}-\d{2})?$/.test(body.model));
+  const specialFormat = body.gptImageOutputFormat === 'svg' || body.gptImageOutputFormat === 'gif';
+  if ((specialFormat || body.gptImageComplexity !== undefined || body.gptImageFrameCount !== undefined || body.gptImageFrameDurationMs !== undefined) && !isImage26) throw new Error('这些功能需要 GPT-Image-2.6');
+  if (body.markup !== undefined && !supportsMarkup) throw new Error('标注引导需要 GPT-Image-2.5 / 2.6');
+  if (body.gptImageComplexity !== undefined && !['low', 'medium', 'high'].includes(body.gptImageComplexity)) throw new Error('图片复杂度参数无效');
+  if (specialFormat && (body.mode !== 'text-to-image' || body.images.length || body.mask || body.markup)) throw new Error('SVG / GIF 仅支持文生图');
+  if (body.gptImageOutputFormat === 'svg' && body.parallelCount !== 1) throw new Error('SVG 每次仅支持生成 1 张');
+  if (body.gptImageOutputFormat !== 'gif' && (body.gptImageFrameCount !== undefined || body.gptImageFrameDurationMs !== undefined)) throw new Error('动画帧参数仅适用于 GIF');
+  if (body.gptImageFrameCount !== undefined && (!Number.isInteger(body.gptImageFrameCount) || body.gptImageFrameCount < 2 || body.gptImageFrameCount > 64)) throw new Error('GIF 帧数必须为 2–64');
+  if (body.gptImageFrameDurationMs !== undefined && (!Number.isInteger(body.gptImageFrameDurationMs) || body.gptImageFrameDurationMs < 20 || body.gptImageFrameDurationMs > 2000)) throw new Error('GIF 每帧时长必须为 20–2000 毫秒');
+  if (body.gptImageOutputFormat === 'gif' && body.customSize) {
+    const size = parseImageSize(body.customSize);
+    if (size.width % 16 !== 0 || size.height % 16 !== 0) throw new Error('GIF 帧尺寸必须为 16 的倍数');
+  }
+  if (body.images.some(image => image.mimeType === 'image/svg+xml')) throw new Error('SVG 不能作为编辑输入');
+  if (body.markup !== undefined && (!body.markup || body.markup.mimeType !== 'image/png' || typeof body.markup.data !== 'string' || !body.markup.data || body.mask || body.mode !== 'image-to-image' || !body.images.length)) throw new Error('标注需要 PNG 图层与输入图片，且不能与遮罩同时使用');
+  if (specialFormat) {
+    body.streamImages = false;
+    delete body.streamPartialImages;
+    delete body.gptImageOutputCompression;
+  }
   if (body.gptImageOutputCompression !== undefined && (!Number.isInteger(body.gptImageOutputCompression) || body.gptImageOutputCompression < 0 || body.gptImageOutputCompression > 100)) throw new Error('图片压缩质量参数无效');
   if (body.gptImageModeration !== undefined && !['auto', 'low'].includes(body.gptImageModeration)) throw new Error('图片审核参数无效');
   if (body.responseFormat !== undefined && !['url', 'b64_json'].includes(body.responseFormat)) throw new Error('图片响应格式无效');
@@ -1470,6 +1495,9 @@ function buildTaskRequestForDb(body, parallelCount = body.parallelCount, promptV
     gptImageStyle: body.gptImageStyle,
     gptImageBackground: body.gptImageBackground,
     gptImageOutputFormat: body.gptImageOutputFormat,
+    gptImageComplexity: body.gptImageComplexity,
+    gptImageFrameCount: body.gptImageFrameCount,
+    gptImageFrameDurationMs: body.gptImageFrameDurationMs,
     gptImageOutputCompression: body.gptImageOutputCompression,
     gptImageModeration: body.gptImageModeration,
     responseFormat: body.responseFormat,
@@ -1489,10 +1517,11 @@ function buildTaskRequestForDb(body, parallelCount = body.parallelCount, promptV
  * @param source 限流和待处理统计使用的请求来源。
  * @returns 无返回值，任务会进入待调度队列。
  */
-function registerTaskRuntimeState(taskId, apiKey, images, source, mask) {
+function registerTaskRuntimeState(taskId, apiKey, images, source, mask, markup) {
   apiKeys.set(taskId, apiKey);
   taskRefImages.set(taskId, images);
   if (mask) taskRefMasks.set(taskId, mask);
+  if (markup) taskRefMarkups.set(taskId, markup);
   taskSources.set(taskId, source);
   if (source.ip) pendingCountByIp.set(source.ip, (pendingCountByIp.get(source.ip) || 0) + 1);
   if (source.apiKeyHash) pendingCountByApiKeyHash.set(source.apiKeyHash, (pendingCountByApiKeyHash.get(source.apiKeyHash) || 0) + 1);
@@ -1532,7 +1561,7 @@ function createTask(body, req) {
   });
   tx();
 
-  registerTaskRuntimeState(taskId, body.apiKey, body.images, source, body.mask);
+  registerTaskRuntimeState(taskId, body.apiKey, body.images, source, body.mask, body.markup);
   broadcastTask(taskId);
   broadcastQueueStatus();
   drainQueue();
@@ -1583,7 +1612,7 @@ function createTaskBatch(body, req) {
   tx();
 
   for (const task of tasks) {
-    registerTaskRuntimeState(task.taskId, body.apiKey, body.images, source, body.mask);
+    registerTaskRuntimeState(task.taskId, body.apiKey, body.images, source, body.mask, body.markup);
     broadcastTask(task.taskId);
   }
   broadcastQueueStatus();
@@ -1669,18 +1698,6 @@ function getGptImageSize(outputSize, aspectRatio) {
   }
 
   if (!isImageSizeWithinLimits(width, height, 3840)) return undefined;
-  return `${width}x${height}`;
-}
-
-function normalizeCustomImageSize(size, maxSide, alignToMultiple = true) {
-  const parsed = parseImageSize(size);
-  if (!parsed) return undefined;
-
-  const limit = typeof maxSide === 'number' && maxSide > 0 ? maxSide : Number.POSITIVE_INFINITY;
-  const width = Math.min(alignToMultiple ? roundToMultiple(parsed.width, CUSTOM_IMAGE_SIZE_LIMITS.multiple) : Math.trunc(parsed.width), limit);
-  const height = Math.min(alignToMultiple ? roundToMultiple(parsed.height, CUSTOM_IMAGE_SIZE_LIMITS.multiple) : Math.trunc(parsed.height), limit);
-  if (!isImageSizeWithinLimits(width, height, maxSide, alignToMultiple)) return undefined;
-
   return `${width}x${height}`;
 }
 
@@ -2235,7 +2252,7 @@ async function generateSingleImage(apiKey, request, taskId, index) {
       } else {
         if (img.length > Math.ceil(DEFAULT_REMOTE_IMAGE_MAX_BYTES / 3) * 4) throw new Error('生成图片超过大小限制');
         const buffer = Buffer.from(img, 'base64');
-        const normalized = await enforceGeneratedImageLayout(buffer, 'image/png', requestForImage);
+        const normalized = await enforceGeneratedImageLayout(buffer, getImageMimeType(requestForImage.gptImageOutputFormat), requestForImage);
         const result = saveImageToDisk(taskId, index, subIdx, normalized.buffer, normalized.mimeType);
         diskRefs.push(`URL:${result.httpUrl}`);
       }
@@ -2277,6 +2294,7 @@ async function runTask(taskId) {
     request.images = refImages;
   }
   request.mask = taskRefMasks.get(taskId);
+  request.markup = taskRefMarkups.get(taskId);
   db.prepare("UPDATE tasks SET status = 'processing' WHERE id = ?").run(taskId);
   broadcastTask(taskId);
   broadcastQueueStatus();
@@ -2572,7 +2590,7 @@ function setupWebSocketServer() {
 }
 
 const { ensureImageDir, saveImageToDisk, ensureVideoDir, getVideoExtension, findTaskVideoFile, deleteTaskVideoFile, sendVideoFile, deleteTaskImageFiles } = createImageStorage({ fs, IMAGE_DIR, path, VIDEO_DIR });
-const { enforceGeneratedImageLayout, downloadUrlToDisk } = createImageService({ parseImageSize, getGptImageSize, sharp, parseBooleanEnv, getRuntimeEnv, shouldAuthorizeRemoteImageDownload, fetchWithTimeout, getSafeUrlLabel, parseIntegerEnv, DEFAULT_REMOTE_IMAGE_MAX_BYTES, saveImageToDisk });
+const { getImageMimeType, enforceGeneratedImageLayout, downloadUrlToDisk } = createImageService({ parseImageSize, getGptImageSize, sharp, parseBooleanEnv, getRuntimeEnv, shouldAuthorizeRemoteImageDownload, fetchWithTimeout, getSafeUrlLabel, parseIntegerEnv, DEFAULT_REMOTE_IMAGE_MAX_BYTES, saveImageToDisk });
 const { parseJsonSafely, isLikelyHtmlResponse, getMessageFromPayload, getErrorMessageFromPayload, isImageEventStreamResponse, notifyImageSseResponse, parseGptImageResponse, requestGptImage } = createOpenaiAdapter({ validateEnumValue, GPT_IMAGE_QUALITIES, GPT_IMAGE_STYLES, GPT_IMAGE_BACKGROUNDS, GPT_IMAGE_OUTPUT_FORMATS, DEFAULT_GPT_IMAGE_ADVANCED_PARAMS, readImageEventStream, formatImageUpstreamError, resolveFlyreqApiBaseUrl, appendProtocolApiPath, getImageUpstreamLogOptions, logImageRequestUrl, logImageUpstreamRequest, fetchWithTimeout, logImageUpstreamResponse });
 const { requestXaiImagineImage } = createXaiAdapter({ getXaiImagineEndpoint, appendProtocolApiPath, getImageUpstreamLogOptions, logImageRequestUrl, XAI_IMAGINE_MAX_RETRIES, waitForXaiImagineRequestSlot, createXaiImagineRequestInit, logImageUpstreamRequest, fetchWithTimeout, logImageUpstreamResponse, isImageEventStreamResponse, notifyImageSseResponse, parseGptImageResponse, getRetryAfterDelayMs, delay });
 const { generateFlyreqGeminiImage } = createGoogleAdapter({ resolveFlyreqApiBaseUrl, appendProtocolApiPath, getImageUpstreamLogOptions, logImageRequestUrl, logImageUpstreamRequest, fetchWithTimeout, logImageUpstreamResponse, getUpstreamHttpErrorPrefix, isLikelyHtmlResponse, parseJsonSafely, getErrorMessageFromPayload });

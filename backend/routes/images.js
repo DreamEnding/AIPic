@@ -20,7 +20,7 @@ function createImageRoutes({ sendJson, path, fs, IMAGE_DIR, pipeFileToResponse, 
         // 常见情况：扩展名 png/jpg/webp，直接拼路径命中，
         // 避免对整个 IMAGE_DIR 做同步 readdir 全目录扫描（随图片数线性变慢）。
         let filePath = null;
-        for (const ext of ['png', 'jpg', 'webp']) {
+        for (const ext of ['png', 'jpg', 'webp', 'svg', 'gif']) {
           const candidate = path.join(IMAGE_DIR, `${taskId}-${index}-${subIndex}.${ext}`);
           if (fs.existsSync(candidate)) { filePath = candidate; break; }
         }
@@ -41,6 +41,7 @@ function createImageRoutes({ sendJson, path, fs, IMAGE_DIR, pipeFileToResponse, 
           'Content-Type': getContentType(filePath),
           'Content-Length': stat.size,
           'Cache-Control': 'private, max-age=3600',
+          ...(path.extname(filePath) === '.svg' ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'" } : {}),
         });
       } catch {
         sendJson(res, 404, { error: 'Not Found' });

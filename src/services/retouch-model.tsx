@@ -97,12 +97,16 @@ export const qualityOptions: Array<{ label: string; value: TaskParams['quality']
   { label: '快速', value: 'low', hint: '测试构图' },
   { label: '标准', value: 'medium', hint: '客户审片' },
   { label: '精修', value: 'high', hint: '最终交付' },
+  { label: '超高', value: 'xhigh', hint: '更多细节' },
+  { label: '极致', value: 'max', hint: '最高质量' },
 ]
 
 export const formatOptions: Array<{ label: string; value: TaskParams['output_format'] }> = [
   { label: 'PNG', value: 'png' },
   { label: 'WebP', value: 'webp' },
   { label: 'JPEG', value: 'jpeg' },
+  { label: 'SVG', value: 'svg' },
+  { label: 'GIF', value: 'gif' },
 ]
 
 export const retouchCategories: Array<{ id: RetouchCategoryId; title: string; shortTitle: string; summary: string; icon: typeof PhotoIcon }> = [

@@ -103,8 +103,13 @@ export interface AppSettings {
 
 export interface TaskParams {
   size: string
-  quality: 'auto' | 'low' | 'medium' | 'high'
-  output_format: 'png' | 'jpeg' | 'webp'
+  quality: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  output_format: 'png' | 'jpeg' | 'webp' | 'svg' | 'gif'
+  complexity?: 'low' | 'medium' | 'high'
+  frame_count?: number
+  frame_duration_ms?: number
+  /** 将局部涂抹区域转换为透明 PNG 标注层，而非编辑遮罩。 */
+  edit_mode?: 'mask' | 'markup'
   output_compression: number | null
   moderation: 'auto' | 'low'
   background?: 'auto' | 'transparent' | 'opaque'

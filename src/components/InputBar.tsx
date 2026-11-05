@@ -11,6 +11,7 @@ import { normalizeImageSize } from '../lib/size'
 import { getContentEditableCursor, getContentEditablePlainText, getContentEditableSelection, getMentionTagHtml, setContentEditableCursor, setContentEditableSelection, syncMentionTagSelection } from '../services/prompt-editor'
 import { addImageFromFile, createInputImageFromFile, deleteImageIfUnreferenced, ensureImageCached, getActiveAgentRounds, getCachedImage, removeMultipleTasks, stopAgentResponse, submitAgentMessage, submitTask, updateTaskInStore, useStore } from '../store'
 import { DEFAULT_PARAMS } from '../types'
+import { isLossyImageFormat, supportsExtendedImageQuality } from '../lib/imageModelCapabilities'
 import SizePickerModal from './SizePickerModal'
 import { CloseIcon } from './icons'
 import ButtonTooltip from './input/ButtonTooltip'
@@ -309,7 +310,7 @@ export default function InputBar() {
   const isFalProvider = activeProvider === 'fal'
   const agentAutoImageCount = appMode === 'agent' && activeProfile.provider === 'openai' && activeProfile.apiMode === 'responses'
   const moderationDisabled = isFalProvider
-  const compressionDisabled = params.output_format === 'png' || isFalProvider
+  const compressionDisabled = !isLossyImageFormat(params.output_format) || isFalProvider
   const outputImageLimit = getOutputImageLimitForSettings(effectiveSettings)
   const isFalTextToImage = isFalProvider && inputImages.length === 0
   const nDraftValue = Number(nInput)
@@ -322,7 +323,7 @@ export default function InputBar() {
     : `OpenAI 最大请求数量为 ${outputImageLimit}`
   const displaySize = isFalTextToImage && params.size === 'auto'
     ? DEFAULT_FAL_IMAGE_SIZE
-    : normalizeImageSize(params.size) || DEFAULT_PARAMS.size
+    : normalizeImageSize(params.size, params.output_format) || DEFAULT_PARAMS.size
   const displaySizeLabel = displaySize === 'auto' ? '自动' : displaySize
 
   const qualityOptions = isFalProvider
@@ -337,6 +338,7 @@ export default function InputBar() {
         { label: '标准', value: 'medium' },
         { label: '高', value: 'high' },
       ]
+  if (supportsExtendedImageQuality(activeProfile)) qualityOptions.push({ label: '超高', value: 'xhigh' }, { label: '极致', value: 'max' })
   const atImageLimit = inputImages.length >= API_MAX_IMAGES
   const uploadImageTooltipText = atImageLimit ? `参考图数量已达上限（${API_MAX_IMAGES} 张），无法继续添加` : '上传图片'
   const compressionHint = useHintTooltip({ enabled: () => compressionDisabled })
@@ -1492,6 +1494,7 @@ export default function InputBar() {
 
       {showSizePicker && (
         <SizePickerModal
+          outputFormat={params.output_format}
           currentSize={isFalTextToImage && params.size === 'auto' ? DEFAULT_FAL_IMAGE_SIZE : params.size}
           onSelect={(size) => setParams({ size })}
           onClose={() => setShowSizePicker(false)}

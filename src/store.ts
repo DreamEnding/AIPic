@@ -1145,8 +1145,8 @@ export async function clearData(options: ClearOptions = { clearConfig: true, cle
 
 /** 从 dataUrl 解析出 MIME 扩展名和二进制数据 */
 function dataUrlToBytes(dataUrl: string): { ext: string; bytes: Uint8Array } {
-  const match = dataUrl.match(/^data:image\/(\w+);base64,/)
-  const ext = match?.[1] ?? 'png'
+  const match = dataUrl.match(/^data:image\/([\w+.-]+);base64,/)
+  const ext = match?.[1] === 'svg+xml' ? 'svg' : match?.[1] ?? 'png'
   const b64 = dataUrl.replace(/^data:[^;]+;base64,/, '')
   const binary = atob(b64)
   const bytes = new Uint8Array(binary.length)
@@ -1157,7 +1157,7 @@ function dataUrlToBytes(dataUrl: string): { ext: string; bytes: Uint8Array } {
 /** 将二进制数据还原为 dataUrl */
 function bytesToDataUrl(bytes: Uint8Array, filePath: string): string {
   const ext = filePath.split('.').pop()?.toLowerCase() ?? 'png'
-  const mimeMap: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }
+  const mimeMap: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', gif: 'image/gif' }
   const mime = mimeMap[ext] ?? 'image/png'
   let binary = ''
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])

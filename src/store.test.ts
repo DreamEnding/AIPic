@@ -128,6 +128,34 @@ it('default backup pipeline strips API keys from the actual ZIP manifest', async
   }
 })
 
+it.each([['svg', 'image/svg+xml'], ['gif', 'image/gif']])('preserves %s bytes and MIME through ZIP export and import', async (extension, mime) => {
+  const previous = useStore.getState()
+  const dataUrl = `data:${mime};base64,${btoa(extension === 'svg' ? '<svg>vector</svg>' : 'GIF89a')}`
+  let exported: Blob | undefined
+  const createUrl = vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { exported = blob as Blob; return 'blob:format-test' })
+  const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  vi.stubGlobal('document', { createElement: () => ({ click: vi.fn() }) })
+  useStore.setState({ showToast: vi.fn() })
+  try {
+    await clearImages()
+    await putImage({ id: 'format-test', dataUrl, source: 'generated' })
+    await imageDb.putImageThumbnail({ id: 'format-test', thumbnailDataUrl: 'data:image/webp;base64,AA==', thumbnailVersion: 2 })
+    await exportData({ exportConfig: false, exportTasks: true })
+    expect(exported).toBeDefined()
+    const files = unzipSync(new Uint8Array(await exported!.arrayBuffer()))
+    expect(files[`images/format-test.${extension}`]).toBeDefined()
+    await clearImages()
+    expect(await importData({ arrayBuffer: () => exported!.arrayBuffer() } as File, { importConfig: false, importTasks: true })).toBe(true)
+    expect((await imageDb.getImage('format-test'))?.dataUrl).toBe(dataUrl)
+  } finally {
+    await clearImages()
+    createUrl.mockRestore()
+    revokeUrl.mockRestore()
+    vi.unstubAllGlobals()
+    useStore.setState(previous)
+  }
+})
+
 describe('error toast messages', () => {
   it('drops long error detail after the failure title', () => {
     expect(getErrorToastMessage('Agent 请求失败：接口拒绝了很长的提示词内容')).toBe('Agent 请求失败')

@@ -34,10 +34,18 @@ function getExplicitImageAspectRatio(value) {
 function createGptImageRequestInit(apiKey, request, resolvedSize, options = {}) {
   const prompt = request.prompt;
   const advancedParams = getGptImageRequestAdvancedParams(request);
-  const stream = Boolean(options.stream);
+  const specialFormat = advancedParams.outputFormat === 'svg' || advancedParams.outputFormat === 'gif';
+  if (specialFormat && request.mode === 'image-to-image') throw new Error('SVG / GIF 仅支持文生图');
+  if (request.mask && request.markup) throw new Error('标注不能与遮罩同时使用');
+  const stream = Boolean(options.stream) && !specialFormat;
   const aspectRatio = getExplicitImageAspectRatio(request.aspectRatio);
   const extraParams = {
-    ...(request.gptImageOutputCompression !== undefined ? { output_compression: request.gptImageOutputCompression } : {}),
+    ...(!specialFormat && request.gptImageOutputCompression !== undefined ? { output_compression: request.gptImageOutputCompression } : {}),
+    ...(request.gptImageComplexity !== undefined ? { complexity: request.gptImageComplexity } : {}),
+    ...(advancedParams.outputFormat === 'gif' ? {
+      ...(request.gptImageFrameCount !== undefined ? { frame_count: request.gptImageFrameCount } : {}),
+      ...(request.gptImageFrameDurationMs !== undefined ? { frame_duration_ms: request.gptImageFrameDurationMs } : {}),
+    } : {}),
     ...(request.gptImageModeration ? { moderation: request.gptImageModeration } : {}),
     ...(request.responseFormat ? { response_format: request.responseFormat } : {}),
     ...(stream && request.streamPartialImages !== undefined ? { partial_images: request.streamPartialImages } : {}),
@@ -71,6 +79,9 @@ function createGptImageRequestInit(apiKey, request, resolvedSize, options = {}) 
       const mimeType = request.mask.mimeType || 'image/png';
       const bytes = Buffer.from(request.mask.data, 'base64');
       formData.append('mask', new Blob([bytes], { type: mimeType }), `mask.${mimeType.split('/')[1] || 'png'}`);
+    }
+    if (request.markup?.data) {
+      formData.append('markup', new Blob([Buffer.from(request.markup.data, 'base64')], { type: 'image/png' }), 'markup.png');
     }
 
     request.images.forEach((img, index) => {

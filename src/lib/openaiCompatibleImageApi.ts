@@ -1,5 +1,5 @@
 import { DEFAULT_STREAM_PARTIAL_IMAGES, type ApiProfile, type CustomProviderDefinition, type CustomProviderPollMapping, type CustomProviderResultMapping, type CustomProviderSubmitMapping, type ImageApiResponse, type ImageResponseItem, type ResponsesApiResponse, type ResponsesOutputItem, type TaskParams } from '../types'
-import { dataUrlToBlob, imageDataUrlToPngBlob, maskDataUrlToPngBlob } from './canvasImage'
+import { dataUrlToBlob, imageDataUrlToPngBlob, maskDataUrlToPngBlob, maskDataUrlToMarkupBlob } from './canvasImage'
 import { buildApiUrl, createApiProxyHeaders, readClientDevProxyConfig, shouldUseApiProxy } from './devProxy'
 import {
   assertImageInputPayloadSize,
@@ -22,6 +22,7 @@ import { getImageRequestTimeoutSeconds } from './imageRequestTimeout'
 import { runImageRequest } from './imageRequest'
 import { fetchImageResponse } from './imageProxyTransport'
 import { normalizeImageBackgroundParams } from './paramCompatibility'
+import { isGenerationOnlyFormat, isLossyImageFormat, validateImageFeatureParams } from './imageModelCapabilities'
 
 const PROMPT_REWRITE_GUARD_PREFIX = 'Use the following text as the complete prompt. Do not rewrite it:'
 
@@ -549,10 +550,12 @@ export async function callOpenAICompatibleImageApi(opts: CallApiOptions, profile
   }
 
   const params = normalizeImageBackgroundParams(opts.params)
+  validateImageFeatureParams(params, profile, opts.inputImageDataUrls, Boolean(opts.maskDataUrl))
+  const requestProfile = isGenerationOnlyFormat(params.output_format) ? { ...profile, streamImages: false } : profile
   const requestOpts = params === opts.params ? opts : { ...opts, params }
   return profile.apiMode === 'responses'
-    ? callResponsesImageApi(requestOpts, profile)
-    : callImagesApi(requestOpts, profile)
+    ? callResponsesImageApi(requestOpts, requestProfile)
+    : callImagesApi(requestOpts, requestProfile)
 }
 
 async function callImagesApi(opts: CallApiOptions, profile: ApiProfile, customProvider?: CustomProviderDefinition | null): Promise<CallApiResult> {
@@ -632,12 +635,13 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, cu
       formData.append('output_format', params.output_format)
       formData.append('moderation', params.moderation)
       if (params.background !== undefined) formData.append('background', params.background)
+      if (params.complexity !== undefined) formData.append('complexity', params.complexity)
 
       if (!profile.codexCli) {
         formData.append('quality', params.quality)
       }
 
-      if (params.output_format !== 'png' && params.output_compression != null) {
+      if (isLossyImageFormat(params.output_format) && params.output_compression != null) {
         formData.append('output_compression', String(params.output_compression))
       }
       if (params.n > 1) {
@@ -660,7 +664,11 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, cu
         imageBlobs.push(blob)
       }
 
-      const maskBlob = opts.maskDataUrl ? await maskDataUrlToPngBlob(opts.maskDataUrl) : null
+      const maskBlob = opts.maskDataUrl
+        ? params.edit_mode === 'markup'
+          ? await maskDataUrlToMarkupBlob(opts.maskDataUrl, inputImageDataUrls[0])
+          : await maskDataUrlToPngBlob(opts.maskDataUrl)
+        : null
       if (opts.maskDataUrl) {
         assertMaskEditFileSize('遮罩主图文件', imageBlobs[0]?.size ?? 0)
         assertMaskEditFileSize('遮罩文件', maskBlob?.size ?? 0)
@@ -676,7 +684,8 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, cu
       }
 
       if (maskBlob) {
-        formData.append('mask', maskBlob, 'mask.png')
+        const field = params.edit_mode === 'markup' ? 'markup' : 'mask'
+        formData.append(field, maskBlob, `${field}.png`)
       }
 
       response = await fetchImageResponse(buildApiUrl(profile.baseUrl, paths.editPath, proxyConfig, useApiProxy), {
@@ -694,13 +703,18 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, cu
         output_format: params.output_format,
         moderation: params.moderation,
         ...(params.background !== undefined ? { background: params.background } : {}),
+        ...(params.complexity !== undefined ? { complexity: params.complexity } : {}),
+        ...(params.output_format === 'gif' ? {
+          ...(params.frame_count !== undefined ? { frame_count: params.frame_count } : {}),
+          ...(params.frame_duration_ms !== undefined ? { frame_duration_ms: params.frame_duration_ms } : {}),
+        } : {}),
       }
 
       if (!profile.codexCli) {
         body.quality = params.quality
       }
 
-      if (params.output_format !== 'png' && params.output_compression != null) {
+      if (isLossyImageFormat(params.output_format) && params.output_compression != null) {
         body.output_compression = params.output_compression
       }
       if (params.n > 1) {

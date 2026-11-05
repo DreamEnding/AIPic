@@ -21,6 +21,7 @@ interface Props {
   onSelect: (size: string, ratio?: string) => void
   onClose: () => void
   allowAuto?: boolean
+  outputFormat?: string
 }
 
 type Mode = 'auto' | 'ratio' | 'resolution'
@@ -43,7 +44,8 @@ function findPresetForSize(size: string) {
   return null
 }
 
-export default function SizePickerModal({ currentSize, onSelect, onClose, allowAuto = true }: Props) {
+export default function SizePickerModal({ currentSize, onSelect, onClose, allowAuto = true, outputFormat }: Props) {
+  const sizeLimitText = outputFormat === 'gif' ? 'GIF 每帧宽高须为 16 的倍数。尺寸、帧数和数量共同受模型像素预算限制；建议先使用自动尺寸。' : SIZE_LIMIT_TEXT
   const modalRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   usePreventBackgroundScroll(true, modalRef)
@@ -122,13 +124,13 @@ export default function SizePickerModal({ currentSize, onSelect, onClose, allowA
       const w = parseInt(customW, 10)
       const h = parseInt(customH, 10)
       if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
-        return normalizeImageSize(`${w}x${h}`)
+        return normalizeImageSize(`${w}x${h}`, outputFormat)
       }
       return ''
     }
     
     return ''
-  }, [mode, tier, activeRatio, customW, customH])
+  }, [mode, tier, activeRatio, customW, customH, outputFormat])
 
   const isClamped = useMemo(() => {
     if (!previewSize || previewSize === 'auto') return false
@@ -366,7 +368,7 @@ export default function SizePickerModal({ currentSize, onSelect, onClose, allowA
                     <svg className="mt-[2px] h-4 w-4 flex-shrink-0 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                    <div className="whitespace-pre-line leading-relaxed">{SIZE_LIMIT_TEXT}</div>
+                    <div className="whitespace-pre-line leading-relaxed">{sizeLimitText}</div>
                   </div>
                 </div>
               </div>
@@ -393,7 +395,7 @@ export default function SizePickerModal({ currentSize, onSelect, onClose, allowA
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
                   <ViewportTooltip visible={hintVisible} className="w-56 whitespace-pre-line text-center">
-                    {SIZE_LIMIT_TEXT}
+                    {sizeLimitText}
                   </ViewportTooltip>
                 </div>
               )}

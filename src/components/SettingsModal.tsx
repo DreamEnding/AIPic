@@ -1546,12 +1546,20 @@ export default function SettingsModal() {
                   <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-medium tracking-wide text-[var(--apple-secondary)]">MODEL</span>
                   <input
                     value={activeProfile.model}
+                    list={activeProfile.provider === 'openai' && activeProfile.apiMode === 'images' ? 'openai-image-models' : undefined}
                     onChange={(e) => updateActiveProfile({ model: e.target.value })}
                     onBlur={(e) => commitActiveProfilePatch({ model: e.target.value })}
                     type="text"
                     placeholder={activeProfile.provider === 'fal' ? DEFAULT_FAL_MODEL : getDefaultModelForMode(activeProfile.apiMode ?? DEFAULT_SETTINGS.apiMode)}
                     className="apple-settings-input w-full pr-16 font-mono text-sm"
                   />
+                  <datalist id="openai-image-models">
+                    <option value="gpt-image-2.6-sunburst">Sunburst · 精细创作</option>
+                    <option value="gpt-image-2.6-flare">Flare · 快速迭代</option>
+                    <option value="gpt-image-2.5-sunburst" />
+                    <option value="gpt-image-2.5-flare" />
+                    <option value="gpt-image-2" />
+                  </datalist>
                 </div>
                 <div data-selectable-text className="mt-1 text-xs text-gray-600 dark:text-gray-400">
                   {activeProfile.provider === 'fal' ? (

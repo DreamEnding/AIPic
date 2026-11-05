@@ -4,6 +4,8 @@ function getImageMimeType(format, fallback = 'image/png') {
   if (format === 'jpeg') return 'image/jpeg';
   if (format === 'webp') return 'image/webp';
   if (format === 'png') return 'image/png';
+  if (format === 'svg') return 'image/svg+xml';
+  if (format === 'gif') return 'image/gif';
   return fallback;
 }
 
@@ -60,6 +62,8 @@ function getCenteredAspectCrop(width, height, aspectRatio) {
  * OpenAI-compatible gateways that return an image with a different layout.
  */
 async function enforceGeneratedImageLayout(imageBuffer, mimeType, request) {
+  // Keep vector source and all GIF frames intact, including when layout enforcement is enabled.
+  if (mimeType === 'image/svg+xml' || mimeType === 'image/gif') return { buffer: imageBuffer, mimeType };
   const metadata = await sharp(imageBuffer).metadata();
   const sourceWidth = metadata.width;
   const sourceHeight = metadata.height;

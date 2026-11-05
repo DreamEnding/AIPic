@@ -22,6 +22,8 @@ function ensureImageDir() {
 function getImageExtension(mimeType) {
   if (mimeType?.includes('jpeg') || mimeType?.includes('jpg')) return 'jpg';
   if (mimeType?.includes('webp')) return 'webp';
+  if (mimeType === 'image/svg+xml') return 'svg';
+  if (mimeType === 'image/gif') return 'gif';
   return 'png';
 }
 

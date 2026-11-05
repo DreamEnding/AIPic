@@ -1,6 +1,7 @@
 import { DEFAULT_PARAMS, type AppSettings, type TaskParams } from '../types'
 import { getActiveApiProfile } from './apiProfiles'
 import { normalizeImageSize } from './size'
+import { isGenerationOnlyFormat, isLossyImageFormat, supportsExtendedImageQuality, supportsImage26Features, supportsMarkupEdits } from './imageModelCapabilities'
 
 export const DEFAULT_FAL_IMAGE_SIZE = '1360x1024'
 export const MAX_FAL_OUTPUT_IMAGES = 4
@@ -32,8 +33,24 @@ export function normalizeParamsForSettings(
   const outputImageLimit = getOutputImageLimitForSettings(settings)
   const nextParams: TaskParams = {
     ...(activeProfile.provider === 'openai' ? normalizeImageBackgroundParams(params) : params),
-    size: normalizeImageSize(params.size) || DEFAULT_PARAMS.size,
+    size: params.size,
     n: Math.min(outputImageLimit, Math.max(1, params.n || DEFAULT_PARAMS.n)),
+  }
+
+  if (!supportsImage26Features(activeProfile)) {
+    nextParams.complexity = undefined
+    nextParams.frame_count = undefined
+    nextParams.frame_duration_ms = undefined
+    if (isGenerationOnlyFormat(nextParams.output_format)) nextParams.output_format = 'png'
+  }
+  if (!supportsMarkupEdits(activeProfile)) nextParams.edit_mode = undefined
+  if (!supportsExtendedImageQuality(activeProfile) && (nextParams.quality === 'xhigh' || nextParams.quality === 'max')) nextParams.quality = DEFAULT_PARAMS.quality
+  if (options.hasInputImages && isGenerationOnlyFormat(nextParams.output_format)) nextParams.output_format = 'png'
+  if (nextParams.output_format === 'svg') nextParams.n = 1
+  if (!options.hasInputImages) nextParams.edit_mode = undefined
+  if (nextParams.output_format !== 'gif') {
+    nextParams.frame_count = undefined
+    nextParams.frame_duration_ms = undefined
   }
 
   if (activeProfile.provider === 'openai' && activeProfile.codexCli) {
@@ -48,9 +65,11 @@ export function normalizeParamsForSettings(
     nextParams.output_compression = DEFAULT_PARAMS.output_compression
   }
 
-  if (nextParams.output_format === 'png') {
+  if (!isLossyImageFormat(nextParams.output_format)) {
     nextParams.output_compression = DEFAULT_PARAMS.output_compression
   }
+
+  nextParams.size = normalizeImageSize(nextParams.size, nextParams.output_format) || DEFAULT_PARAMS.size
 
   return nextParams
 }

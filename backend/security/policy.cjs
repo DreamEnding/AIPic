@@ -74,7 +74,7 @@ function authenticate(headers, env) {
 
 function validateImages(body) {
   if ((body.images?.length || 0) > MAX_REFERENCE_IMAGES) fail(413, '参考图数量超过限制');
-  for (const image of [...(body.images || []), ...(body.mask ? [body.mask] : [])]) {
+  for (const image of [...(body.images || []), ...(body.mask ? [body.mask] : []), ...(body.markup ? [body.markup] : [])]) {
     if (typeof image.data !== 'string' || image.data.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4) fail(413, '单图大小超过限制');
   }
 }

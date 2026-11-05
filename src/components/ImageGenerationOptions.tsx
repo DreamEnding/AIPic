@@ -2,6 +2,8 @@ import { getActiveApiProfile } from '../lib/apiProfiles'
 import { getOutputImageLimitForSettings } from '../lib/paramCompatibility'
 import { useStore } from '../store'
 import type { AppSettings, TaskParams } from '../types'
+import Image26Options from './Image26Options'
+import { isLossyImageFormat } from '../lib/imageModelCapabilities'
 
 /** Expose the existing request parameters without changing them on mount. */
 export default function ImageGenerationOptions({ settings }: { settings: AppSettings }) {
@@ -10,8 +12,8 @@ export default function ImageGenerationOptions({ settings }: { settings: AppSett
   const profile = getActiveApiProfile(settings)
   const isFal = profile.provider === 'fal'
   const isCustomProvider = profile.provider !== 'openai' && !isFal
-  const imageLimit = getOutputImageLimitForSettings(settings)
-  const compressionDisabled = isFal || params.output_format === 'png'
+  const imageLimit = params.output_format === 'svg' ? 1 : getOutputImageLimitForSettings(settings)
+  const compressionDisabled = isFal || !isLossyImageFormat(params.output_format)
   const backgroundDisabled = isFal
   const background = params.background ?? 'default'
 
@@ -69,7 +71,7 @@ export default function ImageGenerationOptions({ settings }: { settings: AppSett
               }
             }}
           />
-          <small>{isFal ? 'fal.ai 不支持此参数' : params.output_format === 'png' ? 'PNG 无损；JPEG / WebP 可设置' : '0–100，数值越高画质越高'}</small>
+          <small>{isFal ? 'fal.ai 不支持此参数' : !isLossyImageFormat(params.output_format) ? '仅 JPEG / WebP 支持压缩质量' : '0–100，数值越高画质越高'}</small>
         </label>
 
         <label>
@@ -90,6 +92,7 @@ export default function ImageGenerationOptions({ settings }: { settings: AppSett
         </label>
       </div>
       {isCustomProvider && <p>自定义服务商按请求模板映射生成参数。</p>}
+      <Image26Options profile={profile} params={params} setParams={setParams} isTextToImage={params.output_format === 'svg' || params.output_format === 'gif'} />
     </section>
   )
 }

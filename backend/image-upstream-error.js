@@ -45,6 +45,7 @@ function sanitizeDetail(value, apiKey, limit) {
     .replace(/(?:\b[\da-f]{1,4}:){2,}[\da-f:]+\b|::(?:ffff:)?(?:[\da-f]{1,4}:)*[\da-f]{1,4}\b/gi, '[IP 已隐藏]')
     .replace(/\b[A-Za-z0-9_+/=-]{40,}\b/g, '[长令牌已隐藏]')
     .replace(/<[^>]*>/g, '')
+    // eslint-disable-next-line no-control-regex -- 有意清除不可信上游文本中的控制字符与双向文本控制符。
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -122,7 +123,7 @@ function formatImageUpstreamError(response, responseText, options = {}) {
   } else {
     const code = sanitizeDetail(details.code, options.apiKey, 100);
     const detail = sanitizeDetail(details.message, options.apiKey, 850)
-      || (!isRecord(payload) && !Array.isArray(payload) && !/^[\[{]/.test(raw)
+      || (!isRecord(payload) && !Array.isArray(payload) && !/^[[{]/.test(raw)
         ? sanitizeDetail(raw, options.apiKey, 850)
         : '')
       || '上游没有返回可用的错误说明。';

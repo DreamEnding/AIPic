@@ -1,6 +1,6 @@
 import type { ApiProfile, TaskParams } from '../types'
 import { normalizeBaseUrl } from './devProxy'
-import { imageDataUrlToPngBlob, maskDataUrlToPngBlob } from './canvasImage'
+import { imageDataUrlToPngBlob, maskDataUrlToPngBlob, maskDataUrlToMarkupBlob } from './canvasImage'
 import {
   ApiResponseError,
   MIME_MAP,
@@ -15,6 +15,7 @@ import {
 import { getImageRequestTimeoutSeconds } from './imageRequestTimeout'
 import { readRuntimeEnv } from './runtimeEnv'
 import { normalizeImageBackgroundParams } from './paramCompatibility'
+import { isGenerationOnlyFormat, isLossyImageFormat, validateImageFeatureParams } from './imageModelCapabilities'
 
 const TASKS_URL = '/api/flyreq/tasks'
 const POLL_INTERVAL_MS = 2_000
@@ -188,6 +189,7 @@ export async function getFlyreqQueuedImageResult(
 
 export async function callFlyreqImageApi(opts: CallApiOptions, profile: ApiProfile): Promise<CallApiResult> {
   const params = normalizeImageBackgroundParams(opts.params)
+  validateImageFeatureParams(params, profile, opts.inputImageDataUrls, Boolean(opts.maskDataUrl))
   const inputImageDataUrls = [...opts.inputImageDataUrls]
   let maskDataUrl = opts.maskDataUrl
   if (maskDataUrl) {
@@ -195,7 +197,7 @@ export async function callFlyreqImageApi(opts: CallApiOptions, profile: ApiProfi
     // 保持原 Images API 的遮罩处理：仅将主图和遮罩转为 PNG，其余参考图保持原始字节。
     const [imageBlob, maskBlob] = await Promise.all([
       imageDataUrlToPngBlob(inputImageDataUrls[0]),
-      maskDataUrlToPngBlob(maskDataUrl),
+      params.edit_mode === 'markup' ? maskDataUrlToMarkupBlob(maskDataUrl, inputImageDataUrls[0]) : maskDataUrlToPngBlob(maskDataUrl),
     ])
     assertMaskEditFileSize('遮罩主图文件', imageBlob.size)
     assertMaskEditFileSize('遮罩文件', maskBlob.size)
@@ -224,13 +226,16 @@ export async function callFlyreqImageApi(opts: CallApiOptions, profile: ApiProfi
     aspectRatio: 'auto',
     parallelCount: params.n,
     images: inputImageDataUrls.map(parseImageInput),
-    ...(maskDataUrl ? { mask: parseImageInput(maskDataUrl) } : {}),
-    streamImages: profile.streamImages === true,
+    ...(maskDataUrl ? { [params.edit_mode === 'markup' ? 'markup' : 'mask']: parseImageInput(maskDataUrl) } : {}),
+    streamImages: profile.streamImages === true && !isGenerationOnlyFormat(params.output_format),
     streamPartialImages: profile.streamPartialImages,
     gptImageQuality: params.quality,
     gptImageOutputFormat: params.output_format,
+    ...(params.complexity !== undefined ? { gptImageComplexity: params.complexity } : {}),
+    ...(params.frame_count !== undefined ? { gptImageFrameCount: params.frame_count } : {}),
+    ...(params.frame_duration_ms !== undefined ? { gptImageFrameDurationMs: params.frame_duration_ms } : {}),
     gptImageBackground: params.background ?? 'auto',
-    ...(params.output_compression != null ? { gptImageOutputCompression: params.output_compression } : {}),
+    ...(isLossyImageFormat(params.output_format) && params.output_compression != null ? { gptImageOutputCompression: params.output_compression } : {}),
     gptImageModeration: params.moderation,
     ...(profile.responseFormatB64Json ? { responseFormat: 'b64_json' } : {}),
     timeoutSeconds,

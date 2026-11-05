@@ -44,6 +44,34 @@ export async function maskDataUrlToPngBlob(maskDataUrl: string): Promise<Blob> {
   return blob
 }
 
+/** Reuse the local brush editor to create an annotation layer without flattening the source. */
+export async function maskDataUrlToMarkupBlob(maskDataUrl: string, imageDataUrl: string): Promise<Blob> {
+  const [mask, image] = await Promise.all([loadImage(maskDataUrl), loadImage(imageDataUrl)])
+  if (mask.naturalWidth !== image.naturalWidth || mask.naturalHeight !== image.naturalHeight) throw new Error('标注尺寸与主图不一致。')
+  if (image.naturalWidth * image.naturalHeight > 16_777_216) throw new Error('标注主图不能超过 16,777,216 像素。')
+  const canvas = document.createElement('canvas')
+  canvas.width = mask.naturalWidth
+  canvas.height = mask.naturalHeight
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) throw new Error('当前浏览器不支持 Canvas')
+  ctx.drawImage(mask, 0, 0)
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  let hasAnnotation = false
+  let hasTransparency = false
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const alpha = 255 - pixels.data[i + 3]
+    pixels.data[i] = 239
+    pixels.data[i + 1] = 68
+    pixels.data[i + 2] = 68
+    pixels.data[i + 3] = alpha
+    if (alpha > 0) hasAnnotation = true
+    if (alpha < 255) hasTransparency = true
+  }
+  if (!hasAnnotation || !hasTransparency) throw new Error('请绘制局部标注，并保留未涂抹的透明区域。')
+  ctx.putImageData(pixels, 0, 0)
+  return canvasToBlob(canvas, 'image/png')
+}
+
 export async function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
