@@ -1,0 +1,79 @@
+name: Build AIPic Docker archives
+run-name: Build AIPic archives from ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      SOURCE_COMMIT: ${{ github.sha }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - name: Verify source and version
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4
+      - name: Build and load on the GitHub runner
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: runtime
+          platforms: linux/${{ matrix.arch }}
+          tags: aipic:${{ env.VERSION }}
+          load: true
+          push: false
+          labels: |
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ env.SOURCE_COMMIT }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=aipic-${{ matrix.arch }}
+      - name: Verify image and server readiness
+        run: |
+          test "$(docker image inspect aipic:${{ env.VERSION }} --format '{{.Architecture}}')" = "$ARCH"
+          docker run -d --name verify --read-only --tmpfs /data:uid=1000,gid=1000 -e AIPIC_ACCESS_TOKEN="$(openssl rand -hex 32)" -p 127.0.0.1:8788:8788 aipic:${{ env.VERSION }}
+          trap 'docker rm -f verify' EXIT
+          curl --retry 20 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:8788/ready || { docker logs --tail 25 verify; exit 1; }
+          curl -fsS http://127.0.0.1:8788/version.json | jq -e --arg version "$VERSION" '.version == $version'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8788/api/flyreq/tasks)" = 401
+      - name: Export Docker archive and checksum
+        run: |
+          archive="aipic-${{ env.VERSION }}-linux-$ARCH.tar.gz"
+          docker save aipic:${{ env.VERSION }} | gzip -1 > "$archive"
+          gzip -t "$archive"
+          sha256sum "$archive" | tee "$archive.sha256" >> "$GITHUB_STEP_SUMMARY"
+          cp backend/LICENSE LICENSE-backend-AGPL
+          sed -i '/^    build:$/,/^      target: runtime$/d' docker-compose.yml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aipic-${{ env.VERSION }}-linux-${{ matrix.arch }}
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            aipic-${{ env.VERSION }}-linux-*.tar.gz*
+            docker-compose.yml
+            LICENSE
+            LICENSE-backend-AGPL
+            README.md
