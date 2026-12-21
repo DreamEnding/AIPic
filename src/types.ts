@@ -3,7 +3,7 @@
 export type ApiMode = 'images' | 'responses'
 export type AppMode = 'gallery' | 'agent'
 export type ReferenceImageEditAction = 'ask' | 'replace-reference' | 'add-mask'
-export type BuiltInApiProvider = 'openai' | 'fal'
+export type BuiltInApiProvider = 'openai' | 'fal' | 'gemini'
 export type ApiProvider = BuiltInApiProvider | string
 export type CustomProviderTemplate = 'http-image'
 export const DEFAULT_STREAM_PARTIAL_IMAGES = 3
@@ -102,6 +102,9 @@ export interface AppSettings {
 // ===== 任务参数 =====
 
 export interface TaskParams {
+  geminiSize?: string
+  geminiRatio?: string
+  geminiThinking?: 'minimal' | 'medium' | 'high'
   size: string
   quality: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
   output_format: 'png' | 'jpeg' | 'webp' | 'svg' | 'gif'

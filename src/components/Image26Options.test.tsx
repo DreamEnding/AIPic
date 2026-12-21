@@ -22,6 +22,15 @@ function renderOutput(profile: ApiProfile, params: TaskParams = DEFAULT_PARAMS) 
 }
 
 describe('model-specific image controls', () => {
+  it('shows only the applicable Nano Banana controls', () => {
+    const profile = createDefaultOpenAIProfile({ provider: 'gemini', model: 'gemini-nano-banana-3' })
+    const html = renderOutput(profile)
+    for (const label of ['8K', '透明 PNG', '1:8', '思考级别']) expect(html).toContain(label)
+    for (const label of ['修图质量', '设置尺寸', 'SVG', 'GIF']) expect(html).not.toContain(label)
+    const legacy = renderOutput({ ...profile, model: 'gemini-2.5-flash-image' })
+    for (const label of ['8K', '透明 PNG', '1:8', '思考级别']) expect(legacy).not.toContain(label)
+  })
+
   it.each(['gpt-image-2.6', 'gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'])('shows all supported generation controls for %s', (model) => {
     const html = renderOutput(createDefaultOpenAIProfile({ model }), { ...DEFAULT_PARAMS, output_format: 'gif' })
     for (const label of ['>SVG<', '>GIF<', '>超高<', '>极致<', '复杂度', '动画帧数', '每帧时长']) expect(html).toContain(label)

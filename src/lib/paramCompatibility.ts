@@ -1,5 +1,6 @@
 import { DEFAULT_PARAMS, type AppSettings, type TaskParams } from '../types'
 import { getActiveApiProfile } from './apiProfiles'
+import { geminiParams } from './geminiModels'
 import { normalizeImageSize } from './size'
 import { isGenerationOnlyFormat, isLossyImageFormat, supportsExtendedImageQuality, supportsImage26Features, supportsMarkupEdits } from './imageModelCapabilities'
 
@@ -55,6 +56,13 @@ export function normalizeParamsForSettings(
 
   if (activeProfile.provider === 'openai' && activeProfile.codexCli) {
     nextParams.quality = DEFAULT_PARAMS.quality
+  }
+
+  if (activeProfile.provider === 'gemini') {
+    return {
+      ...nextParams, ...geminiParams(activeProfile.model, nextParams),
+      size: 'auto', quality: 'auto', moderation: 'auto', output_compression: null,
+    }
   }
 
   if (activeProfile.provider === 'fal') {

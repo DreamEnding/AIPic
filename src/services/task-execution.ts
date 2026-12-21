@@ -500,7 +500,7 @@ async function executeTask(taskId: string) {
       outputIds.push(imgId)
     }
     const isAsyncCustomTask = taskProvider !== 'fal' && taskProvider !== 'openai' && Boolean(customTaskInfo)
-    const actualParamsList = taskProvider === 'fal' || Boolean(backendTaskInfo)
+    const actualParamsList = taskProvider === 'fal' || taskProvider === 'gemini' || Boolean(backendTaskInfo)
       ? await resolveImageSizeParamsList(result.images, result.actualParamsList)
       : isAsyncCustomTask
       ? await readImageSizeParamsList(result.images)

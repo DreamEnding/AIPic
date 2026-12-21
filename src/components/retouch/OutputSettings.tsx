@@ -3,6 +3,7 @@ import type { SizeTier } from '../../lib/size'
 import { StudioSymbol, formatOptions, qualityOptions } from '../../services/retouch-model'
 import type { ApiProfile, TaskParams } from '../../types'
 import { SettingsIcon } from '../icons'
+import GeminiOptions from '../GeminiOptions'
 import Image26Options from '../Image26Options'
 import { isGenerationOnlyFormat, supportsExtendedImageQuality, supportsImage26Features } from '../../lib/imageModelCapabilities'
 
@@ -43,6 +44,9 @@ export default function RetouchOutputSettings({ params, setParams, outputSizeOpt
         ))}
       </div>
 
+      {activeProfile.provider === 'gemini' ? (
+        <GeminiOptions model={activeProfile.model} params={params} setParams={setParams} />
+      ) : <>
       <div className="retouch-segment-group" role="group" aria-label="输出尺寸">
         <span>尺寸</span>
         {outputSizeOptions.map((option) => (
@@ -124,6 +128,8 @@ export default function RetouchOutputSettings({ params, setParams, outputSizeOpt
       </div>
 
       <Image26Options profile={activeProfile} params={params} setParams={setParams} isTextToImage={isTextToImage} />
+
+      </>}
 
       <button type="button" className="retouch-submit-button" onClick={handleSubmit}>
         <StudioSymbol name="sparkles" className="h-4 w-4" />

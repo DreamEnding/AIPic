@@ -15,6 +15,7 @@ import type {
 } from '../types'
 import { DEFAULT_AGENT_MAX_TOOL_ROUNDS, DEFAULT_STREAM_PARTIAL_IMAGES } from '../types'
 import { shouldUseApiProxy } from './devProxy'
+import { GEMINI_URL, DEFAULT_GEMINI_MODEL } from './geminiModels'
 import { DEFAULT_IMAGE_TIMEOUT_SECONDS, normalizeImageTimeoutSeconds } from './imageRequestTimeout'
 
 export const FIXED_API_URL = 'https://www.chream.me'
@@ -29,7 +30,7 @@ export const DEFAULT_FAL_MODEL = 'openai/gpt-image-2'
 export const DEFAULT_OPENAI_PROFILE_ID = 'default-openai'
 export const DEFAULT_API_TIMEOUT = DEFAULT_IMAGE_TIMEOUT_SECONDS
 
-const BUILT_IN_PROVIDER_IDS = new Set<ApiProvider>(['openai', 'fal'])
+const BUILT_IN_PROVIDER_IDS = new Set<ApiProvider>(['openai', 'fal', 'gemini'])
 const DEFAULT_CUSTOM_PROVIDER_PATHS = {
   generationPath: 'images/generations',
   editPath: 'images/edits',
@@ -343,6 +344,16 @@ export function switchApiProfileProvider(profile: ApiProfile, provider: ApiProvi
     },
   }
   const savedDraft = providerDrafts[provider]
+  if (provider !== profile.provider && (provider === 'gemini' || profile.provider === 'gemini')) {
+    profile = { ...profile, apiKey: '' }
+  }
+  if (provider === 'gemini') {
+    return {
+      ...profile, provider, providerDrafts, baseUrl: GEMINI_URL,
+      model: savedDraft?.model ?? DEFAULT_GEMINI_MODEL, apiMode: 'images',
+      codexCli: false, apiProxy: false, streamImages: false,
+    }
+  }
 
   if (provider === 'fal') {
     return {
@@ -361,7 +372,7 @@ export function switchApiProfileProvider(profile: ApiProfile, provider: ApiProvi
   }
 
   if (customProvider) {
-    const shouldUseOpenAIDefaults = profile.provider === 'fal'
+    const shouldUseOpenAIDefaults = profile.provider === 'fal' || profile.provider === 'gemini'
     return {
       ...profile,
       provider: customProvider.id,
@@ -398,7 +409,7 @@ function normalizeProviderDraft(input: unknown, provider: ApiProvider, customPro
   const baseUrl = typeof input.baseUrl === 'string' ? input.baseUrl : undefined
   const model = typeof input.model === 'string' && input.model.trim() ? input.model : undefined
   const apiMode = input.apiMode === 'responses' ? 'responses' : input.apiMode === 'images' ? 'images' : undefined
-  const knownProvider = provider === 'fal' || provider === 'openai' || customProviderIds.has(provider)
+  const knownProvider = BUILT_IN_PROVIDER_IDS.has(provider) || customProviderIds.has(provider)
   if (!knownProvider) return undefined
 
   return {
@@ -427,9 +438,10 @@ function normalizeProviderDrafts(input: unknown, customProviderIds: Set<string>)
 export function normalizeApiProfile(input: unknown, fallback?: Partial<ApiProfile>, customProviderIds = new Set<string>()): ApiProfile {
   const record = input && typeof input === 'object' ? input as Record<string, unknown> : {}
   const rawProvider = typeof record.provider === 'string' ? record.provider : ''
-  const provider: ApiProvider = rawProvider === 'fal' || customProviderIds.has(rawProvider) ? rawProvider : 'openai'
+  const provider: ApiProvider = BUILT_IN_PROVIDER_IDS.has(rawProvider) || customProviderIds.has(rawProvider) ? rawProvider : 'openai'
   const defaults = provider === 'fal' ? createDefaultFalProfile(fallback) : createDefaultOpenAIProfile(fallback)
-  const apiMode: ApiMode = record.apiMode === 'responses' ? 'responses' : 'images'
+  const gemini = provider === 'gemini'
+  const apiMode: ApiMode = !gemini && record.apiMode === 'responses' ? 'responses' : 'images'
   const baseUrl = typeof record.baseUrl === 'string' ? record.baseUrl : defaults.baseUrl
 
   return {
@@ -437,15 +449,15 @@ export function normalizeApiProfile(input: unknown, fallback?: Partial<ApiProfil
     id: typeof record.id === 'string' && record.id.trim() ? record.id : defaults.id,
     name: typeof record.name === 'string' && record.name.trim() ? record.name : defaults.name,
     provider,
-    baseUrl: provider === 'fal' ? baseUrl.trim().replace(/\/+$/, '') || DEFAULT_FAL_BASE_URL : baseUrl,
+    baseUrl: gemini ? GEMINI_URL : provider === 'fal' ? baseUrl.trim().replace(/\/+$/, '') || DEFAULT_FAL_BASE_URL : baseUrl,
     apiKey: typeof record.apiKey === 'string' ? record.apiKey : defaults.apiKey,
-    model: typeof record.model === 'string' && record.model.trim() ? record.model : defaults.model,
+    model: typeof record.model === 'string' && record.model.trim() ? record.model : gemini ? DEFAULT_GEMINI_MODEL : defaults.model,
     timeout: normalizeImageTimeoutSeconds(record.timeout, defaults.timeout),
     apiMode,
-    codexCli: Boolean(record.codexCli),
+    codexCli: !gemini && Boolean(record.codexCli),
     apiProxy: false,
     responseFormatB64Json: record.responseFormatB64Json === true ? true : undefined,
-    streamImages: typeof record.streamImages === 'boolean' ? record.streamImages : defaults.streamImages,
+    streamImages: gemini ? false : typeof record.streamImages === 'boolean' ? record.streamImages : defaults.streamImages,
     streamPartialImages: normalizeStreamPartialImages(record.streamPartialImages, defaults.streamPartialImages),
     providerDrafts: normalizeProviderDrafts(record.providerDrafts, customProviderIds),
   }
@@ -524,6 +536,7 @@ export function getCustomProviderDefinition(settings: Partial<AppSettings> | unk
 
 export function getApiProviderLabel(settings: Partial<AppSettings> | unknown, provider: ApiProvider): string {
   if (provider === 'fal') return 'fal.ai'
+  if (provider === 'gemini') return 'Google Gemini'
   if (provider === 'openai') return 'OpenAI'
   return getCustomProviderDefinition(settings, provider)?.name ?? provider
 }
@@ -563,7 +576,7 @@ export function importCustomProviderSettingsFromJson(
   // 包裹结构：{customProviders: [...], profiles: [...]}
   if (Array.isArray(record.customProviders)) {
     const customProviders = normalizeCustomProviderDefinitions(record.customProviders)
-    if (customProviders.length === 0) {
+    if (customProviders.length === 0 && !(Array.isArray(record.profiles) && record.profiles.some((p) => isRecord(p) && p.provider === 'gemini'))) {
       throw new Error('customProviders 数组中没有有效的服务商配置')
     }
     const customProviderIds = new Set(customProviders.map((provider) => provider.id))
@@ -574,7 +587,7 @@ export function importCustomProviderSettingsFromJson(
           return item
         })
         .map((item) => normalizeApiProfile(item, undefined, customProviderIds))
-        .filter((profile) => customProviderIds.has(profile.provider))
+        .filter((profile) => profile.provider === 'gemini' || customProviderIds.has(profile.provider))
       : []
     return { customProviders, profiles }
   }
@@ -596,6 +609,7 @@ export function getActiveApiProfile(settings: Partial<AppSettings> | unknown): A
   const record = settings && typeof settings === 'object' ? settings as Record<string, unknown> : {}
   const normalized = normalizeSettings(settings)
   const profile = normalized.profiles.find((p) => p.id === normalized.activeProfileId) ?? normalized.profiles[0] ?? createDefaultOpenAIProfile()
+  if (profile.provider === 'gemini') return profile
   const removedActiveProfile = Array.isArray(record.profiles) && record.profiles.some((item) =>
     isRecord(item) && item.id === record.activeProfileId && item.provider === 'fal')
   if (removedActiveProfile) return { ...profile, baseUrl: FIXED_API_URL }

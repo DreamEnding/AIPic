@@ -2,11 +2,17 @@
 
 面向专业修图师、设计师、电商视觉和摄影后期的 AI Native 修图工作台。项目基于 [CookSleep/gpt_image_playground](https://github.com/CookSleep/gpt_image_playground) 二次开发，保留图像生成、图生图、遮罩编辑、多 API 配置和历史管理能力，并重构为更适合专业修图工作流的中文界面。
 
-这是可自行部署的开源、无广告版本。应用不提供 API Key，请在设置中配置自己的 OpenAI 或兼容服务。
+这是可自行部署的开源、无广告版本。应用不提供 API Key，请在设置中配置自己的 Google Gemini、OpenAI 或兼容服务。
 
 后端与同源代理现在默认要求应用访问认证及服务端 provider allowlist。升级前请阅读 [安全部署、环境变量与兼容说明](docs/security.md)：Node 需配置 `AIPIC_ACCESS_TOKEN`，Pages 还需部署全局限流 Durable Object；浏览器访问通过已认证反向代理注入访问凭据。
 
 在线使用：[image.simplaj.top](https://image.simplaj.top/)（Cloudflare Pages）；自行部署：[下载 Docker 发布包](https://github.com/DreamEnding/AIPic/releases/tag/v0.5.1)。
+
+## Google Gemini 与 Nano Banana
+
+在设置中选择 **服务商类型 → Google Gemini · Nano Banana**，填写 [Google AI Studio API Key](https://aistudio.google.com/apikey)。浏览器直连 Google，使用 [Models API](https://aistudio.google.com/api-reference/models/list-models) 分页拉取图像模型。默认优先选择 `gemini-nano-banana-3`，也可刷新列表并手动切换。目录可见性不保证有调用额度。密钥保存在本机浏览器，请仅在可信设备和站点使用。
+
+创作页支持文生图、参考图编辑和画幅选择。Nano Banana 3 支持 1K、2K、4K、8K、思考级别、透明 PNG 和局部遮罩。局部修图请使用符合[官方尺寸要求](https://ai.google.dev/gemini-api/docs/image-generation#hard-mask-editing)的主图。选择「4 版」会发起四次独立的 [Interactions API](https://ai.google.dev/gemini-api/docs/image-generation) 请求，分别计费。
 
 ## 当前版本重点
 
@@ -84,7 +90,7 @@ https://www.chream.me
 
 服务端转发固定关闭，旧配置、导入配置、开发代理配置及部署端代理变量均不能启用转发。
 
-前端调用地址固定为 `https://www.chream.me`，页面不能修改。Images API 推荐及默认模型 ID 为 `gpt-image-2.5`。
+Gemini 直连 `https://generativelanguage.googleapis.com/v1beta`，OpenAI 兼容接口固定为 `https://www.chream.me`，页面不能修改。Images API 推荐及默认模型 ID 为 `gpt-image-2.5`。
 
 ### Cloudflare Pages API 代理
 

@@ -848,9 +848,11 @@ export default function DetailModal() {
                 <DetailParamValue task={task} paramKey="size" className="font-medium" actualParams={currentActualParams} />
               </div>
               <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2">
-                <span className="text-gray-400 dark:text-gray-500">质量</span>
+                <span className="text-gray-400 dark:text-gray-500">{task.apiProvider === 'gemini' ? '分辨率 · 画幅' : '质量'}</span>
                 <br />
-                <DetailParamValue task={task} paramKey="quality" className="font-medium" actualParams={currentActualParams} />
+                {task.apiProvider === 'gemini'
+                  ? <span className="font-medium">{task.params.geminiSize ?? '1K'} · {task.params.geminiRatio ?? '自动'}</span>
+                  : <DetailParamValue task={task} paramKey="quality" className="font-medium" actualParams={currentActualParams} />}
               </div>
               <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2">
                 <span className="text-gray-400 dark:text-gray-500">格式</span>
@@ -858,9 +860,11 @@ export default function DetailModal() {
                 <DetailParamValue task={task} paramKey="output_format" className="font-medium" actualParams={currentActualParams} />
               </div>
               <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2">
-                <span className="text-gray-400 dark:text-gray-500">审核</span>
+                <span className="text-gray-400 dark:text-gray-500">{task.apiProvider === 'gemini' ? '思考级别 · 背景' : '审核'}</span>
                 <br />
-                <DetailParamValue task={task} paramKey="moderation" className="font-medium" actualParams={currentActualParams} />
+                {task.apiProvider === 'gemini'
+                  ? <span className="font-medium">{task.params.geminiThinking ?? '默认'} · {task.params.background ?? '默认'}</span>
+                  : <DetailParamValue task={task} paramKey="moderation" className="font-medium" actualParams={currentActualParams} />}
               </div>
               {!isAgentTask && (
                 <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2">

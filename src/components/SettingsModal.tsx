@@ -33,6 +33,7 @@ import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { usePreventBackgroundScroll } from '../hooks/usePreventBackgroundScroll'
 import { DEFAULT_DROPDOWN_MAX_HEIGHT, getDropdownMaxHeight } from '../lib/dropdown'
 import Select from './Select'
+import GeminiModelPicker from './GeminiModelPicker'
 import ImageGenerationOptions from './ImageGenerationOptions'
 import { Checkbox } from './Checkbox'
 import ViewportTooltip from './ViewportTooltip'
@@ -360,11 +361,12 @@ export default function SettingsModal() {
   const activeProviderUsesApiUrl = activeProviderIsOpenAICompatible
   const activeCustomProvider = draft.customProviders.find((provider) => provider.id === activeProfile.provider)
   const activeCustomProviderAsync = isAsyncCustomProvider(activeCustomProvider)
-  const defaultProviderOrder = ['openai', ...draft.customProviders.map(p => p.id)]
+  const defaultProviderOrder = ['openai', 'gemini', ...draft.customProviders.map(p => p.id)]
   const providerOrder = draft.providerOrder || defaultProviderOrder
 
   const unorderedProviderOptions = [
     { label: 'OpenAI 兼容接口', value: 'openai', draggable: true },
+    { label: 'Google Gemini · Nano Banana', value: 'gemini', draggable: true },
     ...draft.customProviders.map((provider) => ({
       label: provider.name,
       value: provider.id,
@@ -741,8 +743,8 @@ export default function SettingsModal() {
 
     const profile = createDefaultGrokProfile({
       id: newId('grok'),
-      baseUrl: activeProfile.baseUrl,
-      apiKey: activeProfile.apiKey,
+      baseUrl: activeProfile.provider === 'gemini' ? DEFAULT_SETTINGS.baseUrl : activeProfile.baseUrl,
+      apiKey: activeProfile.provider === 'gemini' ? '' : activeProfile.apiKey,
       apiProxy: activeProfile.apiProxy,
     })
     const nextDraft = normalizeSettings({
@@ -935,7 +937,7 @@ export default function SettingsModal() {
   }
 
   const handleProviderReorder = (sourceValue: string | number, targetValue: string | number, position: 'before' | 'after' | null) => {
-    const currentOrder = draft.providerOrder || ['openai', ...draft.customProviders.map(p => p.id)]
+    const currentOrder = [...new Set([...providerOrder, ...defaultProviderOrder])]
     const sourceIndex = currentOrder.indexOf(String(sourceValue))
     const targetIndex = currentOrder.indexOf(String(targetValue))
     if (sourceIndex < 0 || targetIndex < 0) return
@@ -964,7 +966,15 @@ export default function SettingsModal() {
 
     const provider = String(value) as ApiProfile['provider']
     const customProvider = draft.customProviders.find((item) => item.id === provider)
-    updateActiveProfile(switchApiProfileProvider(activeProfile, provider, customProvider), true)
+    const next = switchApiProfileProvider(activeProfile, provider, customProvider)
+    if (activeProfile.apiKey && !next.apiKey) {
+      const profile = { ...next, id: newId(provider), name: getApiProviderLabel(draft, provider) }
+      setReusedTaskApiProfile(null)
+      commitSettings({ ...draft, profiles: [...draft.profiles, profile], activeProfileId: profile.id })
+      showToast('已保留原配置，请为新服务商填写独立密钥', 'info')
+      return
+    }
+    updateActiveProfile(next, true)
   }
 
   const updateCustomProviderForm = (patch: Partial<CustomProviderForm>) => {
@@ -1400,9 +1410,9 @@ export default function SettingsModal() {
             {activeTab === 'api' && (
               <div className="apple-settings-group space-y-5">
                 <div className="apple-settings-notice px-4 py-4 text-[13px] leading-relaxed">
-                  <div className="font-semibold">常用接入只需要 4 项</div>
+                  <div className="font-semibold">配置图像服务</div>
                   <div className="mt-1 text-[var(--apple-secondary)]">
-                    选择配置，填写 API 地址和密钥，再确认模型 ID。生成参数与其他选项放在高级参数里。
+                    选择服务商并填写密钥，再确认模型。选择 Google Gemini 后会自动拉取图像模型列表。
                   </div>
                 </div>
 
@@ -1487,7 +1497,7 @@ export default function SettingsModal() {
                     onChange={(e) => updateActiveProfile({ apiKey: e.target.value })}
                     onBlur={(e) => commitActiveProfilePatch({ apiKey: e.target.value })}
                     type={showApiKey ? 'text' : 'password'}
-                    placeholder={activeProfile.provider === 'fal' ? 'FAL_KEY' : 'sk-...'}
+                    placeholder={activeProfile.provider === 'gemini' ? 'Gemini API Key' : activeProfile.provider === 'fal' ? 'FAL_KEY' : 'sk-...'}
                     className="apple-settings-input w-full text-sm font-mono pr-12"
                   />
                   <button
@@ -1544,6 +1554,9 @@ export default function SettingsModal() {
               )}
 
               {/* 4. 模型 ID（紧跟接口选择） */}
+              {activeProfile.provider === 'gemini' ? (
+                <GeminiModelPicker key={activeProfile.id} profile={activeProfile} onChange={(model) => updateActiveProfile({ model }, true)} />
+              ) : (
               <label className="apple-settings-field block">
                 <span className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
                   <span>模型 ID</span>
@@ -1583,6 +1596,7 @@ export default function SettingsModal() {
                   )}
                 </div>
               </label>
+              )}
 
               {activeProviderUsesApiUrl && (
                 <div className="apple-settings-card overflow-hidden">
