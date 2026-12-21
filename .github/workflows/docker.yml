@@ -53,7 +53,7 @@ jobs:
           test "$(docker image inspect aipic:0.8.0 --format '{{.Architecture}}')" = "$ARCH"
           docker run -d --name verify --read-only --tmpfs /data:uid=1000,gid=1000 -e AIPIC_ACCESS_TOKEN="$(openssl rand -hex 32)" -p 127.0.0.1:8788:8788 aipic:0.8.0
           trap 'docker rm -f verify' EXIT
-          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:8788/ready
+          curl --retry 20 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:8788/ready || { docker logs --tail 25 verify; exit 1; }
           curl -fsS http://127.0.0.1:8788/version.json | jq -e '.version == "0.8.0"'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8788/api/flyreq/tasks)" = 401
       - name: Export Docker archive and checksum
