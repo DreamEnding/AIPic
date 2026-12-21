@@ -51,6 +51,33 @@ afterEach(() => {
 })
 
 describe('long image request proxy transport', () => {
+  it.each([
+    { env: {}, upstream: null, expected: 'https://www.chream.me/v1/models' },
+    { env: { API_PROXY_URL: 'https://api.x.ai/v1' }, upstream: null, expected: 'https://api.x.ai/v1/models' },
+    { env: { API_PROXY_URL: 'https://api.x.ai/v1' }, upstream: 'https://www.chream.me', expected: 'https://www.chream.me/v1/models' },
+  ])('routes authenticated requests to an allowed upstream: $expected', async ({ env, upstream, expected }) => {
+    const fetchMock = vi.fn(async () => Response.json({ data: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const headers = new Headers({ 'x-aipic-access-token': 'test-access' })
+    if (upstream) headers.set('x-aipic-upstream', upstream)
+    const request = new Request('https://aipic.example/api-proxy/models', { headers })
+    const response = await onRequest({ request, env: { ...proxyEnv(), ...env } } as Parameters<typeof onRequest>[0])
+    expect(response.status).toBe(200)
+    await response.text()
+    const [url] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit]
+    expect(url.href).toBe(expected)
+  })
+
+  it('rejects missing credentials and unlisted upstreams before forwarding', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const url = 'https://aipic.example/api-proxy/models'
+    expect((await handle(new Request(url))).status).toBe(401)
+    const headers = { 'x-aipic-access-token': 'test-access', 'x-aipic-upstream': 'https://unlisted.example/v1' }
+    expect((await handle(new Request(url, { headers }))).status).toBe(403)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('returns a heartbeat before upstream responds and continues during silence', async () => {
     vi.useFakeTimers()
     const upstream = defer<Response>()

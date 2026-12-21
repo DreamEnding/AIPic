@@ -4,11 +4,11 @@ import type { AppSettings, TaskParams } from '../../types'
 import Select from '../Select'
 import ButtonTooltip from './ButtonTooltip'
 
-const selectClass = 'px-3 py-1.5 rounded-xl border border-white/[0.1] bg-white/[0.045] hover:bg-white/[0.08] text-xs text-zinc-100 transition-all duration-200 shadow-sm'
+const selectClass = 'studio-agent-param px-3 py-1.5 text-xs transition-colors'
 
-const disabledParamClass = 'px-3 py-1.5 rounded-xl border border-white/[0.08] bg-white/[0.035] text-xs text-zinc-500 opacity-50 cursor-not-allowed transition-all duration-200 shadow-sm'
+const disabledParamClass = 'studio-agent-param is-disabled px-3 py-1.5 text-xs cursor-not-allowed'
 
-const enabledParamClass = 'bg-white/[0.045] text-zinc-100 hover:bg-white/[0.08]'
+const enabledParamClass = 'studio-agent-param'
 
 
 interface Props {

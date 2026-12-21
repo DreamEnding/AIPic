@@ -2,6 +2,7 @@ import { DEFAULT_STREAM_PARTIAL_IMAGES, type ApiProfile, type CustomProviderDefi
 import { dataUrlToBlob, imageDataUrlToPngBlob, maskDataUrlToPngBlob, maskDataUrlToMarkupBlob } from './canvasImage'
 import { buildApiUrl, createApiProxyHeaders, readClientDevProxyConfig, shouldUseApiProxy } from './devProxy'
 import {
+  applyGptImage26Params,
   assertImageInputPayloadSize,
   assertMaskEditFileSize,
   type CallApiOptions,
@@ -17,6 +18,8 @@ import {
   normalizeBase64Image,
   pickActualParams,
 } from './imageApiShared'
+import { getImageGenerationModel } from './imageModels'
+import { prependCodexCliSizePrompt } from './size'
 
 import { getImageRequestTimeoutSeconds } from './imageRequestTimeout'
 import { runImageRequest } from './imageRequest'
@@ -228,11 +231,13 @@ function createResponsesImageTool(
   const tool: Record<string, unknown> = {
     type: 'image_generation',
     action: isEdit ? 'edit' : 'generate',
-    size: params.size,
     output_format: params.output_format,
     moderation: params.moderation,
     ...(params.background !== undefined ? { background: params.background } : {}),
   }
+  const imageModel = getImageGenerationModel(profile)
+  if (imageModel) tool.model = imageModel
+  if (!profile.codexCli) tool.size = params.size
 
   if (profile.streamImages) {
     tool.partial_images = getStreamPartialImages(profile)
@@ -241,8 +246,9 @@ function createResponsesImageTool(
   if (!profile.codexCli) {
     tool.quality = params.quality
   }
+  applyGptImage26Params(tool, params, profile)
 
-  if (params.output_format !== 'png' && params.output_compression != null) {
+  if (isLossyImageFormat(params.output_format) && params.output_compression != null) {
     tool.output_compression = params.output_compression
   }
 
@@ -546,6 +552,10 @@ async function parseResponsesApiStreamResponse(
 
 export async function callOpenAICompatibleImageApi(opts: CallApiOptions, profile: ApiProfile, customProvider?: CustomProviderDefinition | null): Promise<CallApiResult> {
   if (customProvider) {
+    const n = opts.params.n > 0 ? opts.params.n : 1
+    if (opts.params.output_format === 'svg' && n > 1 && !customProvider.submit.taskIdPath) {
+      return callImagesApiConcurrent(opts, profile, n, customProvider)
+    }
     return callCustomHttpImageApi(opts, profile, customProvider)
   }
 
@@ -560,7 +570,7 @@ export async function callOpenAICompatibleImageApi(opts: CallApiOptions, profile
 
 async function callImagesApi(opts: CallApiOptions, profile: ApiProfile, customProvider?: CustomProviderDefinition | null): Promise<CallApiResult> {
   const n = opts.params.n > 0 ? opts.params.n : 1
-  if ((profile.codexCli || (profile.streamImages && n > 1)) && n > 1) {
+  if ((profile.codexCli || (profile.streamImages && n > 1) || opts.params.output_format === 'svg') && n > 1) {
     return callImagesApiConcurrent(opts, profile, n, customProvider)
   }
 
@@ -613,9 +623,10 @@ async function callImagesApiConcurrent(opts: CallApiOptions, profile: ApiProfile
 
 async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, customProvider?: CustomProviderDefinition | null): Promise<CallApiResult> {
   const { prompt: originalPrompt, params, inputImageDataUrls } = opts
+  const sizedPrompt = profile.codexCli ? prependCodexCliSizePrompt(originalPrompt, params.size) : originalPrompt
   const prompt = profile.codexCli
-    ? `${PROMPT_REWRITE_GUARD_PREFIX}\n${originalPrompt}`
-    : originalPrompt
+    ? `${PROMPT_REWRITE_GUARD_PREFIX}\n${sizedPrompt}`
+    : sizedPrompt
   const isEdit = inputImageDataUrls.length > 0
   const mime = MIME_MAP[params.output_format] || 'image/png'
   const proxyConfig = readClientDevProxyConfig()
@@ -703,16 +714,12 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, cu
         output_format: params.output_format,
         moderation: params.moderation,
         ...(params.background !== undefined ? { background: params.background } : {}),
-        ...(params.complexity !== undefined ? { complexity: params.complexity } : {}),
-        ...(params.output_format === 'gif' ? {
-          ...(params.frame_count !== undefined ? { frame_count: params.frame_count } : {}),
-          ...(params.frame_duration_ms !== undefined ? { frame_duration_ms: params.frame_duration_ms } : {}),
-        } : {}),
       }
 
       if (!profile.codexCli) {
         body.quality = params.quality
       }
+      applyGptImage26Params(body, params, profile)
 
       if (isLossyImageFormat(params.output_format) && params.output_compression != null) {
         body.output_compression = params.output_compression
@@ -807,12 +814,26 @@ function resolveTemplateValue(value: unknown, context: Record<string, unknown>):
 }
 
 function createCustomProviderContext(opts: CallApiOptions, profile: ApiProfile) {
+  const sizedPrompt = profile.codexCli ? prependCodexCliSizePrompt(opts.prompt, opts.params.size) : opts.prompt
+  const prompt = profile.codexCli ? `${PROMPT_REWRITE_GUARD_PREFIX}\n${sizedPrompt}` : sizedPrompt
+  const gptImage26Params: Record<string, unknown> = {}
+  applyGptImage26Params(gptImage26Params, opts.params, profile)
   return {
     profile,
-    prompt: opts.prompt,
-    params: opts.params,
+    prompt,
+    params: {
+      ...opts.params,
+      complexity: undefined,
+      frame_count: undefined,
+      frame_duration_ms: undefined,
+      ...gptImage26Params,
+      ...(profile.codexCli ? { size: undefined, quality: undefined } : {}),
+    },
     inputImages: {
       dataUrls: opts.inputImageDataUrls.length ? opts.inputImageDataUrls : undefined,
+      base64: opts.inputImageDataUrls.length
+        ? opts.inputImageDataUrls.map((url) => url.replace(/^data:[^;]+;base64,/, ''))
+        : undefined,
       count: opts.inputImageDataUrls.length,
     },
     mask: {
@@ -1116,6 +1137,7 @@ async function callResponsesImageApiSingle(opts: CallApiOptions, profile: ApiPro
       input: createResponsesInput(prompt, inputImageDataUrls),
       tools: [createResponsesImageTool(params, inputImageDataUrls.length > 0, profile, opts.maskDataUrl)],
       tool_choice: 'required',
+      ...(profile.reasoningEffort ? { reasoning: { effort: profile.reasoningEffort } } : {}),
     }
     if (profile.streamImages) {
       body.stream = true

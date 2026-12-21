@@ -6,7 +6,7 @@ The original backend's SQLite task queue, task-item results, in-memory API keys,
 
 ## AIPic adaptations
 
-- Preserve `/api-proxy/*` for existing Responses and custom request modes, forwarding raw multipart uploads and upstream response streams without a heartbeat envelope. The `x-aipic-upstream` header selects the upstream; otherwise `API_PROXY_URL` or the neutral OpenAI API default is used.
+- Preserve `/api-proxy/*` for existing Responses and custom request modes, forwarding raw multipart uploads and upstream response streams without a heartbeat envelope. Requests require application authentication and rate limiting. The server accepts only allowlisted upstreams and defaults to `https://www.chream.me` unless configured otherwise.
 - Serve AIPic's Vite `dist` directory directly with Node. Next.js is not needed. The default listen address is `127.0.0.1:8788`.
 - Match the original AIPic edit upload contract: reference files use repeated `image[]` multipart fields with one-based filenames. Mask edits retain the original client PNG conversion for the first reference and mask; ordinary reference bytes are preserved.
 - Preserve exact frontend pixel sizes such as `3200x2400`; pass compression, moderation, response format, and streaming-preview preferences. Forward editing masks as multipart `mask`; reference-image and mask bytes remain in memory rather than task-request SQLite records.
@@ -15,6 +15,9 @@ The original backend's SQLite task queue, task-item results, in-memory API keys,
 - Keep the 30-minute deadline active through response-body consumption. One per-image deadline also covers downloading URL results. A partial preview alone is not accepted as a completed generation. Submissions are not automatically repeated after an uncertain failure.
 - Preserve the actual pixels returned by the upstream. The original layout-resize behavior is available only through `AIPIC_ENFORCE_IMAGE_LAYOUT=true`.
 - Accept request bodies up to 128 MiB to accommodate base64-encoded 4K reference images and masks.
+
+- Recognize GPT Image 2.6 presets and forward supported complexity, extended quality, GIF frame controls and SVG output. Store GIF/SVG bytes with their matching extensions and MIME types rather than forcing raster conversion.
+- Serve `version.json`, HTML and the service worker with no-store headers so AIPic can detect new builds and refresh after active tasks finish.
 
 ## Run
 

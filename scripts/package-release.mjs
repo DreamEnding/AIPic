@@ -1,4 +1,4 @@
-/** Build-time release packaging only. This script never starts the application. */
+/** Release validation records and packaging. This script never starts the application. */
 import { createReadStream, createWriteStream } from 'node:fs';
 import { appendFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -30,6 +30,7 @@ if (mode === 'prepare') {
   }
   const lock = await json('package-lock.json');
   if (lock.version !== version || lock.packages[''].version !== version) fail('package-lock.json version does not match package.json');
+  if (!(await readFile(`docs/releases/v${version}.md`, 'utf8')).trim()) fail('Release notes are empty');
   const commit = git('rev-parse', 'HEAD');
   if (commit !== git('rev-parse', `${ref}^{commit}`)) fail('Checkout does not match the release tag');
   const image = `ghcr.io/${required('GITHUB_REPOSITORY_OWNER').toLowerCase()}/aipic`;
@@ -56,7 +57,29 @@ if (mode === 'prepare') {
     return records;
   };
 
-  if (mode === 'image') {
+  const readValidation = async () => {
+    const validation = await json(join(dir, 'validation.json'));
+    if (validation.version !== version || validation.commit !== commit || validation.productionBuild !== true || !validation.validatedBuildId?.startsWith(`${version}-`)
+      || !(validation.unitTestsPassed > 0) || !(validation.uiChecksPassed > 0)
+      || validation.pageErrors !== 0 || validation.liveModelRequests !== 0) fail('Missing or mismatched release validation');
+    return validation;
+  };
+
+  if (mode === 'validate') {
+    const unit = await json(process.argv[3]);
+    const ui = await json(process.argv[4]);
+    const build = await json('dist/version.json');
+    if (!unit.success || unit.numFailedTests !== 0 || unit.numPassedTests <= 0 || unit.numPassedTests !== unit.numTotalTests) fail('Unit tests did not all pass');
+    if (!(ui.passed > 0) || ui.passed !== ui.checks?.length || ui.pageErrors?.length !== 0 || ui.liveModelRequests !== 0) fail('UI regression checks did not all pass');
+    if (build.version !== version || !build.buildId?.startsWith(`${version}-`)) fail('Production frontend version mismatch');
+    await saveJson(join(dir, 'validation.json'), {
+      version, commit, productionBuild: true, validatedBuildId: build.buildId,
+      unitTestFiles: unit.testResults.length, unitTestsPassed: unit.numPassedTests,
+      uiChecksPassed: ui.passed, pageErrors: 0, liveModelRequests: 0,
+      scope: 'Unit tests and production frontend UI regression with intercepted model requests; application containers are not started by this workflow.',
+    });
+    console.log(`Validated ${unit.numPassedTests} unit tests and ${ui.passed} UI checks for ${commit}`);
+  } else if (mode === 'image') {
     const arch = required('RELEASE_ARCH');
     const digest = required('RELEASE_DIGEST');
     if (!['amd64', 'arm64'].includes(arch) || !digestPattern.test(digest)) fail('Invalid image architecture or digest');
@@ -80,9 +103,12 @@ if (mode === 'prepare') {
     });
     console.log(`Packaged ${file} (${digest})`);
   } else if (mode === 'sources') {
+    await readValidation();
     for (const record of await readImages()) console.log(`${image}@${record.digest}`);
   } else if (mode === 'assemble') {
     const images = await readImages();
+    const validation = await readValidation();
+    const releaseNotes = await readFile(`docs/releases/${tag}.md`, 'utf8');
     const manifest = await json(process.argv[3]);
     if (manifest.manifests?.length !== 2) fail('Registry manifest must contain exactly two architectures');
     for (const record of images) {
@@ -106,14 +132,43 @@ if (mode === 'prepare') {
     if (!/^    image:.*$/m.test(compose)) fail('Cannot find the source Compose image');
     compose = compose.replace(/^    image:.*$/m, `    image: "\${AIPIC_IMAGE:-aipic:${version}}"`);
     await writeFile(join(dir, 'docker-compose.yml'), `${compose}\n`);
-    await writeFile(join(dir, 'README.md'), `# AIPic ${version}\n\n版本：\`${tag}\`；源码提交：\`${commit}\`。\n\n下载 \`docker-compose.yml\` 和与服务器匹配的镜像包。Intel/AMD 使用 amd64；ARM/Apple Silicon 使用 arm64。\n\n\`\`\`sh\ndocker load -i aipic-${version}-linux-amd64.tar.gz\ndocker compose up -d\n\`\`\`\n\nARM64 请将文件名中的 amd64 换为 arm64。两个镜像包均加载为 \`aipic:${version}\`。打开 http://localhost:8080/，在页面配置 API 密钥和模型（调用地址固定为 https://www.chream.me）。数据保存在 \`aipic-data\` 卷中。\n\n也可直接使用 GHCR 多架构镜像：\n\n\`\`\`sh\nAIPIC_IMAGE=${image}:${version} docker compose up -d\n\`\`\`\n\n固定镜像摘要：\`${image}@${registryDigest}\`。源码包为 \`${sourceName}\`。下载全部附件后可执行 \`sha256sum -c SHA256SUMS\` 核对文件完整性。\n\n本 Docker 发布包包含前端、API 代理和持久化后台队列。\n\n本发布流程仅构建、打包和核对产物元数据，没有运行测试或启动应用容器。\n`);
-    await appendFile(join(dir, 'README.md'), '\n部署前须设置 AIPIC_ACCESS_TOKEN，并通过已认证的反向代理为浏览器请求注入 X-Aipic-Access-Token。根 LICENSE 为 MIT，LICENSE-backend-AGPL 为后端及服务端代理模块的 AGPL-3.0 许可证。\n');
+    await writeFile(join(dir, 'README.md'), `# AIPic ${version}
+
+版本：\`${tag}\`，源码提交：\`${commit}\`。
+
+${releaseNotes.trim()}
+
+## 安装与校验
+
+下载全部附件后，运行 \`sha256sum -c SHA256SUMS\` 核对文件完整性。使用随附的 \`docker-compose.yml\`，在部署环境中设置独立的 \`AIPIC_ACCESS_TOKEN\`。访问后端任务或代理接口时，请通过已认证的反向代理注入 \`X-Aipic-Access-Token\`。不要把应用令牌当作模型密钥。
+
+Intel 和 AMD 设备使用 amd64 镜像，ARM64 和 Apple Silicon 设备请将以下文件名中的 amd64 换成 arm64。
+
+\`\`\`sh
+docker load -i aipic-${version}-linux-amd64.tar.gz
+docker compose up -d
+\`\`\`
+
+也可直接使用 GHCR 多架构镜像。
+
+\`\`\`sh
+AIPIC_IMAGE=${image}:${version} docker compose up -d
+\`\`\`
+
+默认访问地址为 http://localhost:8080/ 。在设置中选择服务商、填写密钥并确认模型。浏览器直连 OpenAI 兼容接口 \`https://www.chream.me\` 或 Google Gemini 官方接口。浏览器保存本地设置和创作历史，服务端任务数据保存在 \`aipic-data\` 卷中。
+
+固定镜像摘要为 \`${image}@${registryDigest}\`，源码包为 \`${sourceName}\`。根目录的 LICENSE 为 MIT 许可证，LICENSE-backend-AGPL 为后端及服务端代理模块的 AGPL-3.0 许可证。
+
+## 发布验证
+
+本次提交通过 ${validation.unitTestsPassed} 项 Vitest 测试、生产构建和 ${validation.uiChecksPassed} 项浏览器检查。浏览器运行错误和真实模型调用均为 0，详见 \`validation.json\`。流程已核对两种架构的镜像配置摘要、版本和提交，未启动应用容器。
+`);
     await writeFile(join(dir, 'LICENSE'), git('show', `${commit}:LICENSE`));
     await writeFile(join(dir, 'LICENSE-backend-AGPL'), git('show', `${commit}:backend/LICENSE`));
     for (const arch of ['amd64', 'arm64']) await rm(join(dir, `image-${arch}.json`));
     const files = [];
     for (const name of (await readdir(dir)).sort()) {
-      if (!/^(aipic-[\d.]+-(linux-(amd64|arm64)|source)\.tar\.gz|docker-compose\.yml|README\.md|LICENSE|LICENSE-backend-AGPL)$/.test(name)) fail(`Unexpected release asset: ${name}`);
+      if (!/^(aipic-[\d.]+-(linux-(amd64|arm64)|source)\.tar\.gz|docker-compose\.yml|README\.md|validation\.json|LICENSE|LICENSE-backend-AGPL)$/.test(name)) fail(`Unexpected release asset: ${name}`);
       files.push({ name, bytes: (await stat(join(dir, name))).size, sha256: await hashFile(join(dir, name)) });
     }
     await saveJson(join(dir, 'release.json'), {
@@ -121,7 +176,7 @@ if (mode === 'prepare') {
       platforms: images.map((record) => record.platform), images,
       source: { archive: sourceName, commit },
       workflowRun: `${required('GITHUB_SERVER_URL')}/${required('GITHUB_REPOSITORY')}/actions/runs/${required('GITHUB_RUN_ID')}`,
-      testsRun: false, containersStarted: false, files,
+      testsRun: true, validation, containersStarted: false, files,
     });
     const sums = [];
     for (const name of (await readdir(dir)).sort()) sums.push(`${await hashFile(join(dir, name))}  ${name}`);

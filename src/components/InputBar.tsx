@@ -767,7 +767,9 @@ export default function InputBar() {
     }
   }
 
+  const isComposingRef = useRef(false)
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing || isComposingRef.current || e.nativeEvent.keyCode === 229) return
     if (showAtImageMenu) {
       if (e.key === 'ArrowDown') {
         e.preventDefault()
@@ -1571,7 +1573,7 @@ export default function InputBar() {
             </div>
           </div>
         )}
-        <div ref={cardRef} className="bg-zinc-950/92 text-zinc-100 backdrop-blur-2xl border border-cyan-300/[0.14] shadow-[0_22px_60px_rgb(0,0,0,0.46)] rounded-2xl p-3 sm:p-4 ring-1 ring-white/10">
+        <div ref={cardRef} className="studio-agent-input p-3 sm:p-4">
           {/* 移动端拖动条 */}
           <div
             ref={handleRef}
@@ -1637,6 +1639,7 @@ export default function InputBar() {
               </div>
             )}
             <PromptInput
+              isComposingRef={isComposingRef}
               textareaRef={textareaRef}
               isUserInputRef={isUserInputRef}
               setCursorPos={setCursorPos}

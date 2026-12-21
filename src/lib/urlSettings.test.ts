@@ -9,6 +9,13 @@ import {
 import { buildSettingsFromUrlParams, clearUrlSettingParams, hasUrlSettingParams } from './urlSettings'
 
 describe('URL settings params', () => {
+  it('preserves distinct Responses tools and SVG writers on import', () => {
+    const first = normalizeSettings(buildSettingsFromUrlParams(DEFAULT_SETTINGS, new URLSearchParams('apiMode=responses&imageGenerationModel=img1&reasoningEffort=low&svgModel=writer1')))
+    const second = normalizeSettings(buildSettingsFromUrlParams(first, new URLSearchParams('apiMode=responses&imageGenerationModel=img2&reasoningEffort=high&svgModel=writer2')))
+    expect(second.profiles).toHaveLength(first.profiles.length + 1)
+    expect(second.profiles.find(p => p.id === second.activeProfileId)).toMatchObject({ imageGenerationModel: 'img2', reasoningEffort: 'high', svgModel: 'writer2' })
+  })
+
   it('creates and activates a new OpenAI profile for legacy URL params', () => {
     const current = normalizeSettings(DEFAULT_SETTINGS)
     const next = normalizeSettings({

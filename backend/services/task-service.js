@@ -1049,7 +1049,12 @@ function serveStatic(req, res, pathname) {
     const resolved = path.resolve(candidate);
     if (!resolved.startsWith(staticDirResolved) && resolved !== staticDirResolved.slice(0, -1)) continue;
     if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) continue;
-    pipeFileToResponse(res, resolved, 200, { 'Content-Type': getContentType(resolved) });
+    pipeFileToResponse(res, resolved, 200, {
+      'Content-Type': getContentType(resolved),
+      'Cache-Control': /(?:\.html$|(?:^|[/\\])(?:version\.json|sw\.js)$)/.test(resolved)
+        ? 'no-store, max-age=0'
+        : 'no-cache, must-revalidate',
+    });
     return true;
   }
 
@@ -1437,6 +1442,7 @@ function validateCreatePayload(body) {
   const specialFormat = body.gptImageOutputFormat === 'svg' || body.gptImageOutputFormat === 'gif';
   if ((specialFormat || body.gptImageComplexity !== undefined || body.gptImageFrameCount !== undefined || body.gptImageFrameDurationMs !== undefined) && !isImage26) throw new Error('这些功能需要 GPT-Image-2.6');
   if (body.markup !== undefined && !supportsMarkup) throw new Error('标注引导需要 GPT-Image-2.5 / 2.6');
+  if (body.gptImageSvg !== undefined && (body.gptImageOutputFormat !== 'svg' || typeof body.gptImageSvg?.model !== 'string' || !body.gptImageSvg.model.trim() || body.gptImageSvg.model.length > 200)) throw new Error('SVG 编写模型无效');
   if (body.gptImageComplexity !== undefined && !['low', 'medium', 'high'].includes(body.gptImageComplexity)) throw new Error('图片复杂度参数无效');
   if (specialFormat && (body.mode !== 'text-to-image' || body.images.length || body.mask || body.markup)) throw new Error('SVG / GIF 仅支持文生图');
   if (body.gptImageOutputFormat === 'svg' && body.parallelCount !== 1) throw new Error('SVG 每次仅支持生成 1 张');
@@ -1496,6 +1502,7 @@ function buildTaskRequestForDb(body, parallelCount = body.parallelCount, promptV
     gptImageBackground: body.gptImageBackground,
     gptImageOutputFormat: body.gptImageOutputFormat,
     gptImageComplexity: body.gptImageComplexity,
+    ...(body.gptImageSvg ? { gptImageSvg: { model: body.gptImageSvg.model.trim() } } : {}),
     gptImageFrameCount: body.gptImageFrameCount,
     gptImageFrameDurationMs: body.gptImageFrameDurationMs,
     gptImageOutputCompression: body.gptImageOutputCompression,

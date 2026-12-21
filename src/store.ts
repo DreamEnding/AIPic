@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import { DEFAULT_SETTINGS, getActiveApiProfile, mergeImportedSettings, normalizeSettings } from './lib/apiProfiles'
 import {
 clearImages,
@@ -20,7 +20,7 @@ putImageThumbnail,
 replaceAgentConversations,
 storeImage
 } from './lib/db'
-import { normalizeParamsForSettings } from './lib/paramCompatibility'
+import { completeTaskParams, normalizeParamsForSettings } from './lib/paramCompatibility'
 import { remapImageMentionsForOrder } from './lib/promptImageMentions'
 import { dismissAllTooltips } from './lib/tooltipDismiss'
 import { isEmptyAgentConversation } from './services/agent-conversations'
@@ -356,6 +356,7 @@ function mergePersistedState(persistedState: unknown, currentState: AppState): A
     agentSidebarCollapsed: Boolean(persisted.agentSidebarCollapsed),
     agentAssetTab: persisted.agentAssetTab === 'references' ? 'references' : 'outputs',
     agentAssetPanelCollapsed: Boolean(persisted.agentAssetPanelCollapsed),
+    params: completeTaskParams({ ...currentState.params, ...(persisted.params ?? {}) }),
     prompt: restoredAgentDraft ? restoredAgentDraft.prompt : galleryInputDraft?.prompt ?? '',
     inputImages: restoredAgentDraft ? restoredAgentDraft.inputImages : galleryInputDraft?.inputImages ?? [],
     maskDraft: restoredAgentDraft ? restoredAgentDraft.maskDraft : galleryInputDraft?.maskDraft ?? null,
@@ -651,6 +652,7 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'gpt-image-playground',
+      storage: createPersistStorage(),
       version: 5,
       migrate: (persistedState) => migratePersistedState(persistedState),
       partialize: getPersistedState,
@@ -658,6 +660,38 @@ export const useStore = create<AppState>()(
     },
   ),
 )
+
+function createPersistStorage() {
+  const memory = new Map<string, string>()
+  let storage: Storage | undefined
+  try {
+    if (typeof window !== 'undefined') storage = window.localStorage
+  } catch {
+    // 浏览器隐私设置可能禁止访问 localStorage。
+  }
+  return createJSONStorage(() => ({
+    getItem(key) {
+      if (memory.has(key)) return memory.get(key)!
+      try { return storage?.getItem(key) ?? null } catch { return null }
+    },
+    setItem(key, value) {
+      try {
+        if (storage) {
+          storage.setItem(key, value)
+          memory.delete(key)
+          return
+        }
+      } catch {
+        // 配额不足时保留本次会话的最新状态，下次写入再尝试持久化。
+      }
+      memory.set(key, value)
+    },
+    removeItem(key) {
+      memory.delete(key)
+      try { storage?.removeItem(key) } catch { storage = undefined }
+    },
+  }))
+}
 
 let lastStoredAgentConversations = useStore.getState().agentConversations
 let agentConversationPersistRunning = false
@@ -741,7 +775,7 @@ export function showCodexCliPrompt(force = false, reason = '接口返回的提�
 /** 初始化：从 IndexedDB 加载任务，按需恢复输入图片，并清理孤立图片 */
 export async function initStore() {
   const legacyAgentConversations = normalizeAgentConversations(useStore.getState().agentConversations)
-  const storedTasks = await getAllTasks()
+  const storedTasks = (await getAllTasks()).map((task) => ({ ...task, params: completeTaskParams(task.params) }))
   const storedAgentConversations = normalizeAgentConversations(await getAllAgentConversations())
   let loadedAgentConversations = mergeAgentConversationsForStorage(storedAgentConversations, legacyAgentConversations)
   const currentAgentConversations = normalizeAgentConversations(useStore.getState().agentConversations)
@@ -1331,7 +1365,7 @@ export async function importData(file: File, options: ImportOptions = { importCo
       }
 
       for (const task of data.tasks) {
-        await putTask(task)
+        await putTask({ ...task, params: completeTaskParams(task.params) })
       }
 
       const tasks = await getAllTasks()

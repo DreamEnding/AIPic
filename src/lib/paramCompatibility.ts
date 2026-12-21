@@ -1,7 +1,7 @@
 import { DEFAULT_PARAMS, type AppSettings, type TaskParams } from '../types'
 import { getActiveApiProfile } from './apiProfiles'
 import { geminiParams } from './geminiModels'
-import { normalizeImageSize } from './size'
+import { normalizeCodexCliImageSize, normalizeImageSize } from './size'
 import { isGenerationOnlyFormat, isLossyImageFormat, supportsExtendedImageQuality, supportsImage26Features, supportsMarkupEdits } from './imageModelCapabilities'
 
 export const DEFAULT_FAL_IMAGE_SIZE = '1360x1024'
@@ -28,10 +28,11 @@ export function normalizeImageBackgroundParams(params: TaskParams): TaskParams {
 export function normalizeParamsForSettings(
   params: TaskParams,
   settings: AppSettings,
-  options: { hasInputImages?: boolean } = {},
+  options: { hasInputImages?: boolean; agent?: boolean } = {},
 ): TaskParams {
   const activeProfile = getActiveApiProfile(settings)
   const outputImageLimit = getOutputImageLimitForSettings(settings)
+  params = completeTaskParams(params)
   const nextParams: TaskParams = {
     ...(activeProfile.provider === 'openai' ? normalizeImageBackgroundParams(params) : params),
     size: params.size,
@@ -46,7 +47,7 @@ export function normalizeParamsForSettings(
   }
   if (!supportsMarkupEdits(activeProfile)) nextParams.edit_mode = undefined
   if (!supportsExtendedImageQuality(activeProfile) && (nextParams.quality === 'xhigh' || nextParams.quality === 'max')) nextParams.quality = DEFAULT_PARAMS.quality
-  if (options.hasInputImages && isGenerationOnlyFormat(nextParams.output_format)) nextParams.output_format = 'png'
+  if ((options.hasInputImages || options.agent) && isGenerationOnlyFormat(nextParams.output_format)) nextParams.output_format = 'png'
   if (nextParams.output_format === 'svg') nextParams.n = 1
   if (!options.hasInputImages) nextParams.edit_mode = undefined
   if (nextParams.output_format !== 'gif') {
@@ -55,6 +56,7 @@ export function normalizeParamsForSettings(
   }
 
   if (activeProfile.provider === 'openai' && activeProfile.codexCli) {
+    nextParams.size = normalizeCodexCliImageSize(nextParams.size)
     nextParams.quality = DEFAULT_PARAMS.quality
   }
 
@@ -80,6 +82,17 @@ export function normalizeParamsForSettings(
   nextParams.size = normalizeImageSize(nextParams.size, nextParams.output_format) || DEFAULT_PARAMS.size
 
   return nextParams
+}
+
+export function completeTaskParams(params: Partial<TaskParams>): TaskParams {
+  const next = { ...DEFAULT_PARAMS, ...params }
+  // 上游旧配置用 auto 表示省略复杂度，并在所有格式中保存动画参数。
+  if (String(next.complexity) === 'auto') delete next.complexity
+  if (next.output_format !== 'gif') {
+    delete next.frame_count
+    delete next.frame_duration_ms
+  }
+  return next
 }
 
 export function getChangedParams(current: TaskParams, next: TaskParams): Partial<TaskParams> {

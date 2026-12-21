@@ -14,6 +14,32 @@ function settings(model = 'gpt-image-2.6-sunburst') {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs() })
 
 describe('GPT Image 2.6', () => {
+  it.each([['', 'gpt-6.1-sol'], ['custom-writer', 'custom-writer']])('selects the SVG writer %s without streaming', async (svgModel, expected) => {
+    const current = settings()
+    current.profiles[0].svgModel = svgModel
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ data: [{ b64_json: 'AA==' }] }))
+    await callImageApi({ settings: current, prompt: 'logo', params: { ...DEFAULT_PARAMS, output_format: 'svg' }, inputImageDataUrls: [] })
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
+    expect(body.svg).toEqual({ model: expected })
+    expect(body.stream).toBeUndefined()
+  })
+
+  it('keeps Responses reasoning on the text model and chooses a separate image model', async () => {
+    const profile = createDefaultOpenAIProfile({ apiMode: 'responses', apiKey: 'test-key', model: 'text-model', imageGenerationModel: 'gpt-image-2.6-flare', reasoningEffort: 'high' })
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ output: [{ type: 'image_generation_call', result: 'AA==' }] }))
+    await callImageApi({ settings: normalizeSettings({ profiles: [profile] }), prompt: 'test', params: DEFAULT_PARAMS, inputImageDataUrls: [] })
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
+    expect(body).toMatchObject({ model: 'text-model', reasoning: { effort: 'high' }, tools: [{ type: 'image_generation', model: 'gpt-image-2.6-flare' }] })
+  })
+
+  it.each([2, 64])('preserves %i GIF frames through normalization and submission', async frame_count => {
+    const current = settings()
+    const params = normalizeParamsForSettings({ ...DEFAULT_PARAMS, output_format: 'gif', frame_count }, current)
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ data: [{ b64_json: 'AA==' }] }))
+    await callImageApi({ settings: current, prompt: 'test', params, inputImageDataUrls: [] })
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).frame_count).toBe(frame_count)
+  })
+
   it.each(['gpt-image-2.6', 'gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'])('sends complexity and extended quality to %s', async (model) => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ data: [{ b64_json: 'AA==' }], complexity: 'medium', quality: 'max' }))
     const result = await callImageApi({ settings: settings(model), prompt: 'test', params: { ...DEFAULT_PARAMS, complexity: 'medium', quality: 'max' }, inputImageDataUrls: [] })
@@ -95,7 +121,7 @@ describe('GPT Image 2.6', () => {
     await callImageApi({ settings: settings(model), prompt: 'recolor circled vase', params: { ...DEFAULT_PARAMS, edit_mode: 'markup', complexity }, inputImageDataUrls: ['primary-data', 'reference-data'], maskDataUrl: 'mask-data' })
     const body = fetchMock.mock.calls[0][1]?.body as FormData
     expect(body.get('mask')).toBeNull()
-    expect(body.get('complexity')).toBe(complexity ?? null)
+    expect(body.getAll('complexity')).toEqual(complexity ? [complexity] : [])
     expect(await (body.get('markup') as Blob).text()).toBe('overlay')
     expect(await Promise.all(body.getAll('image[]').map((image) => (image as Blob).text()))).toEqual(['primary', 'reference'])
     expect(markup).toHaveBeenCalledWith('mask-data', 'primary-data')

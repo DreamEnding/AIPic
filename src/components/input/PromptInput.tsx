@@ -2,6 +2,7 @@ import type * as React from 'react'
 import { getContentEditablePlainText, getContentEditableSelection, syncMentionTagSelection } from '../../services/prompt-editor'
 
 interface Props {
+  isComposingRef: React.RefObject<boolean>
   textareaRef: React.RefObject<HTMLDivElement | null>
   isUserInputRef: React.RefObject<boolean>
   setCursorPos: React.Dispatch<React.SetStateAction<number>>
@@ -14,7 +15,7 @@ interface Props {
   promptPlaceholder: "写下修图指令：局部清理、生成式填充、色彩匹配、批量变体；输入 @ 引用参考图..."
 }
 
-export default function PromptInput({ textareaRef, isUserInputRef, setCursorPos, setPrompt, setAtImageMenuIndex, setAtImageMenuDismissed, handleKeyDown, handlePromptPaste, handlePromptCopy, promptPlaceholder }: Props) {
+export default function PromptInput({ isComposingRef, textareaRef, isUserInputRef, setCursorPos, setPrompt, setAtImageMenuIndex, setAtImageMenuDismissed, handleKeyDown, handlePromptPaste, handlePromptCopy, promptPlaceholder }: Props) {
   return (
     <div
       ref={textareaRef}
@@ -39,6 +40,8 @@ export default function PromptInput({ textareaRef, isUserInputRef, setCursorPos,
         setAtImageMenuIndex(0)
         setAtImageMenuDismissed(false)
       }}
+      onCompositionStart={() => { isComposingRef.current = true }}
+      onCompositionEnd={() => { isComposingRef.current = false }}
       onKeyDown={handleKeyDown}
       onPaste={handlePromptPaste}
       onCopy={handlePromptCopy}
@@ -61,7 +64,7 @@ export default function PromptInput({ textareaRef, isUserInputRef, setCursorPos,
         syncMentionTagSelection(el)
       }}
       aria-label={promptPlaceholder}
-      className="col-start-1 row-start-1 min-h-[42px] w-full overflow-hidden ios-rounded-scroll-fix whitespace-pre-wrap break-words rounded-xl border border-white/[0.1] bg-white/[0.045] pl-4 pr-10 py-3 text-sm leading-relaxed text-zinc-100 shadow-sm outline-none transition-[border-color,box-shadow] duration-200 focus:border-cyan-300/50 focus:ring-1 focus:ring-cyan-400/25"
+      className="studio-prompt-editor col-start-1 row-start-1 min-h-[42px] w-full overflow-hidden ios-rounded-scroll-fix whitespace-pre-wrap break-words pl-4 pr-10 py-3 text-sm leading-relaxed outline-none transition-colors"
     />
   )
 }

@@ -1,4 +1,5 @@
 import { getActiveApiProfile } from '../lib/apiProfiles'
+import { StudioSelect } from './studio/StudioPrimitives'
 import { getOutputImageLimitForSettings } from '../lib/paramCompatibility'
 import { useStore } from '../store'
 import type { AppSettings, TaskParams } from '../types'
@@ -35,6 +36,7 @@ export default function ImageGenerationOptions({ settings }: { settings: AppSett
           </select>
           <small>{isFal ? 'fal.ai 支持 1–4 张' : '1–10 张，具体上限由服务商决定'}</small>
         </label>
+
 
         <label>
           <span>内容审核</span>
@@ -76,18 +78,19 @@ export default function ImageGenerationOptions({ settings }: { settings: AppSett
 
         <label>
           <span>背景</span>
-          <select
+          <StudioSelect
+            aria-label="背景"
             value={backgroundDisabled ? 'default' : background}
             disabled={backgroundDisabled}
-            onChange={(event) => setParams({
-              background: event.target.value === 'default' ? undefined : event.target.value as TaskParams['background'],
+            onValueChange={(value) => setParams({
+              background: value === 'default' ? undefined : value as TaskParams['background'],
             })}
           >
             <option value="default">服务商默认</option>
             <option value="auto">自动（auto）</option>
             <option value="opaque">不透明（opaque）</option>
             <option value="transparent" disabled={params.output_format === 'jpeg'}>透明（transparent）</option>
-          </select>
+          </StudioSelect>
           <small>{isFal ? 'fal.ai 不支持此参数' : isCustomProvider ? '自定义服务商由请求模板配置' : params.output_format === 'jpeg' ? '透明背景需要 PNG / WebP' : '透明背景需要模型支持'}</small>
         </label>
       </div>

@@ -3,6 +3,7 @@ import { normalizeBaseUrl } from './devProxy'
 import { imageDataUrlToPngBlob, maskDataUrlToPngBlob, maskDataUrlToMarkupBlob } from './canvasImage'
 import {
   ApiResponseError,
+  applyGptImage26Params,
   MIME_MAP,
   assertImageInputPayloadSize,
   assertMaskEditFileSize,
@@ -212,6 +213,8 @@ export async function callFlyreqImageApi(opts: CallApiOptions, profile: ApiProfi
   assertImageInputPayloadSize(inputImageDataUrls.reduce((size, image) => size + getDataUrlEncodedByteSize(image), 0) + (maskDataUrl ? getDataUrlEncodedByteSize(maskDataUrl) : 0))
   const timeoutSeconds = getImageRequestTimeoutSeconds(profile, params)
   const baseUrl = normalizeBaseUrl(profile.baseUrl)
+  const gptImage26Params: Record<string, unknown> = {}
+  applyGptImage26Params(gptImage26Params, params, profile)
   const body = {
     apiKey: profile.apiKey,
     baseUrl,
@@ -234,6 +237,7 @@ export async function callFlyreqImageApi(opts: CallApiOptions, profile: ApiProfi
     ...(params.complexity !== undefined ? { gptImageComplexity: params.complexity } : {}),
     ...(params.frame_count !== undefined ? { gptImageFrameCount: params.frame_count } : {}),
     ...(params.frame_duration_ms !== undefined ? { gptImageFrameDurationMs: params.frame_duration_ms } : {}),
+    ...(gptImage26Params.svg ? { gptImageSvg: gptImage26Params.svg } : {}),
     gptImageBackground: params.background ?? 'auto',
     ...(isLossyImageFormat(params.output_format) && params.output_compression != null ? { gptImageOutputCompression: params.output_compression } : {}),
     gptImageModeration: params.moderation,

@@ -392,6 +392,63 @@ describe('interrupted OpenAI running tasks', () => {
   })
 })
 
+describe('storage compatibility', () => {
+  beforeEach(() => { vi.resetModules() })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('uses session memory when access to localStorage is denied', async () => {
+    vi.stubGlobal('window', { get localStorage() { throw new Error('Access denied') } })
+    const { useStore: isolated } = await import('./store')
+    isolated.getState().setParams({ geminiRatio: '8:1' })
+    const saved = isolated.persist.getOptions().storage?.getItem('gpt-image-playground')
+    expect(saved).toMatchObject({ state: { params: { geminiRatio: '8:1' } } })
+  })
+
+  it('completes old IndexedDB task parameters without losing Gemini settings', async () => {
+    const legacy = task({ id: 'legacy-gemini', apiProvider: 'gemini', apiModel: 'gemini-nano-banana-3' })
+    Object.assign(legacy, { params: { geminiSize: '8K', geminiRatio: '1:8', background: 'transparent', complexity: 'auto', frame_count: 9 } })
+    const { initStore: init, useStore: isolated } = await import('./store')
+    await putDbTask(legacy)
+    await init()
+    expect(isolated.getState().tasks.find(t => t.id === legacy.id)?.params).toEqual({
+      ...DEFAULT_PARAMS, geminiSize: '8K', geminiRatio: '1:8', background: 'transparent',
+    })
+    await imageDb.deleteTask(legacy.id)
+  })
+
+  it('completes old ZIP tasks immediately and retains 64-frame GIFs', async () => {
+    const legacy = task({ id: 'legacy-gif' })
+    Object.assign(legacy, { params: { output_format: 'gif', frame_count: 64, frame_duration_ms: 80 } })
+    const file = importFile({ version: 2, exportedAt: new Date(0).toISOString(), tasks: [legacy], imageFiles: {} })
+    const { importData: restore, useStore: isolated } = await import('./store')
+    expect(await restore(file, { importConfig: false, importTasks: true })).toBe(true)
+    expect(isolated.getState().tasks.find(t => t.id === legacy.id)?.params).toEqual({
+      ...DEFAULT_PARAMS, output_format: 'gif', frame_count: 64, frame_duration_ms: 80,
+    })
+    await imageDb.deleteTask(legacy.id)
+  })
+
+  it('restores partial settings and stays usable when localStorage writes fail', async () => {
+    let saved: string | null = JSON.stringify({ version: 5, state: { params: { geminiSize: '4K' } } })
+    const localStorage = {
+      getItem: () => saved,
+      setItem: () => { throw new Error('Quota exceeded') },
+      removeItem: () => { saved = null },
+    }
+    vi.stubGlobal('window', { localStorage })
+    const { useStore: isolated } = await import('./store')
+    expect(isolated.getState().params).toEqual({ ...DEFAULT_PARAMS, geminiSize: '4K' })
+    isolated.getState().setParams({ geminiSize: '8K' })
+    await isolated.persist.rehydrate()
+    expect(isolated.getState().params.geminiSize).toBe('8K')
+    isolated.persist.clearStorage()
+    expect(isolated.persist.getOptions().storage?.getItem('gpt-image-playground')).toBeNull()
+  })
+})
+
 describe('input persistence setting', () => {
   beforeEach(() => {
     useStore.setState({

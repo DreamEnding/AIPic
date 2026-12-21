@@ -42,6 +42,7 @@ function createGptImageRequestInit(apiKey, request, resolvedSize, options = {}) 
   const extraParams = {
     ...(!specialFormat && request.gptImageOutputCompression !== undefined ? { output_compression: request.gptImageOutputCompression } : {}),
     ...(request.gptImageComplexity !== undefined ? { complexity: request.gptImageComplexity } : {}),
+    ...(advancedParams.outputFormat === 'svg' && request.gptImageSvg ? { svg: { model: request.gptImageSvg.model } } : {}),
     ...(advancedParams.outputFormat === 'gif' ? {
       ...(request.gptImageFrameCount !== undefined ? { frame_count: request.gptImageFrameCount } : {}),
       ...(request.gptImageFrameDurationMs !== undefined ? { frame_duration_ms: request.gptImageFrameDurationMs } : {}),

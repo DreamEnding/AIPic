@@ -15,6 +15,7 @@ outbound.safeFetch = async (url, init) => {
     assert.equal(body.stream, undefined);
     assert.equal(body.partial_images, undefined);
     assert.equal(body.output_compression, undefined);
+    if (format === 'svg') assert.deepEqual(body.svg, { model: 'svg-writer' });
     if (format === 'gif') {
       assert.equal(body.frame_count, 12);
       assert.equal(body.frame_duration_ms, 150);

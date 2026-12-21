@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { mkdtemp, rm } = require('node:fs/promises');
+const { mkdtemp, rm, writeFile } = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
@@ -17,7 +17,7 @@ test('real Node HTTP boundary, readiness, body limits, rate limit and restart re
   let childOutput = '';
   const start = async () => {
     child = spawn(process.execPath, ['--require', path.join(__dirname, 'fixtures/mock-outbound.cjs'), 'backend/server.js'], {
-      env: { ...process.env, PORT: String(port), AIPIC_HOST: '127.0.0.1', AIPIC_ACCESS_TOKEN: 'app-test', AIPIC_PROVIDERS: '{"custom":"https://models.example.com/v1"}', FLYREQ_BASE_URL_REWRITE_MAP: '{"https://models.example.com/v1?token=logger-secret":"https://api.openai.com/v1?auth=logger-secret"}', FLYREQ_TASK_DB: path.join(directory, 'tasks.sqlite'), FLYREQ_IMAGE_DIR: path.join(directory, 'images'), FLYREQ_VIDEO_DIR: path.join(directory, 'videos'), FLYREQ_FILE_LOG_ENABLED: 'false', FLYREQ_IMAGE_UPSTREAM_LOG_ENABLED: 'false', FLYREQ_VIDEO_UPSTREAM_LOG_ENABLED: 'false' },
+      env: { ...process.env, AIPIC_STATIC_DIR: directory, PORT: String(port), AIPIC_HOST: '127.0.0.1', AIPIC_ACCESS_TOKEN: 'app-test', AIPIC_PROVIDERS: '{"custom":"https://models.example.com/v1"}', FLYREQ_BASE_URL_REWRITE_MAP: '{"https://models.example.com/v1?token=logger-secret":"https://api.openai.com/v1?auth=logger-secret"}', FLYREQ_TASK_DB: path.join(directory, 'tasks.sqlite'), FLYREQ_IMAGE_DIR: path.join(directory, 'images'), FLYREQ_VIDEO_DIR: path.join(directory, 'videos'), FLYREQ_FILE_LOG_ENABLED: 'false', FLYREQ_IMAGE_UPSTREAM_LOG_ENABLED: 'false', FLYREQ_VIDEO_UPSTREAM_LOG_ENABLED: 'false' },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
     child.stdout.on('data', data => { childOutput += data; });
@@ -33,7 +33,15 @@ test('real Node HTTP boundary, readiness, body limits, rate limit and restart re
   const request = (route, init = {}) => fetch(`http://127.0.0.1:${port}${route}`, init);
   const headers = { 'x-aipic-access-token': 'app-test', 'content-type': 'application/json' };
   try {
+    const files = ['index.html', 'version.json', 'sw.js', 'app.js'];
+    for (const file of files) await writeFile(path.join(directory, file), 'test');
     await start();
+    for (const file of files) {
+      const response = await request('/' + file);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), file === 'app.js' ? 'no-cache, must-revalidate' : 'no-store, max-age=0');
+      await response.text();
+    }
     assert.equal((await request('/health')).status, 200);
     assert.equal((await request('/api/flyreq/tasks')).status, 401);
     assert.equal((await request('/api-proxy/models')).status, 401);
@@ -52,6 +60,8 @@ test('real Node HTTP boundary, readiness, body limits, rate limit and restart re
     assert.equal((await request('/api/flyreq/tasks', { method: 'POST', headers, body: JSON.stringify({ ...payload, baseUrl: 'https://www.chream.me', images: Array(9).fill({ data: 'AA==', mimeType: 'image/png' }) }) })).status, 413);
     assert.equal((await request('/api/flyreq/tasks/batch', { method: 'POST', headers, body: JSON.stringify({ ...payload, baseUrl: 'https://www.chream.me', parallelCount: 5 }) })).status, 400);
     assert.equal((await request('/api/flyreq/tasks', { method: 'POST', headers, body: ' '.repeat(24 * 1024 * 1024 + 1) })).status, 413);
+    const invalidSvg = { ...payload, baseUrl: 'https://www.chream.me', model: 'gpt-image-2.6', gptImageOutputFormat: 'png', gptImageSvg: { model: 'svg-writer' } };
+    assert.equal((await request('/api/flyreq/tasks', { method: 'POST', headers, body: JSON.stringify(invalidSvg) })).status, 400);
     let uploaded = 0;
     const chunked = new ReadableStream({ pull(controller) {
       controller.enqueue(new Uint8Array(1024 * 1024));

@@ -29,6 +29,8 @@ describe('callAgentResponsesApi', () => {
     const profile = createDefaultOpenAIProfile({
       apiKey: 'test-key',
       apiMode: 'responses',
+      imageGenerationModel: 'gpt-image-2.6-flare',
+      reasoningEffort: 'medium',
       streamImages: true,
       streamPartialImages: 2,
     })
@@ -45,6 +47,8 @@ describe('callAgentResponsesApi', () => {
     const body = JSON.parse(String((init as RequestInit).body))
     expect(body.stream).toBe(true)
     expect(body.tools[0].partial_images).toBe(2)
+    expect(body.tools[0].model).toBe('gpt-image-2.6-flare')
+    expect(body.reasoning).toEqual({ effort: 'medium' })
     expect(textDeltas).toEqual(['Hel', 'lo'])
     expect(result).toMatchObject({
       responseId: 'resp_1',

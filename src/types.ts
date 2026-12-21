@@ -1,6 +1,8 @@
 // ===== 设置 =====
 
 export type ApiMode = 'images' | 'responses'
+export const REASONING_EFFORT_VALUES = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export type ReasoningEffort = typeof REASONING_EFFORT_VALUES[number]
 export type AppMode = 'gallery' | 'agent'
 export type ReferenceImageEditAction = 'ask' | 'replace-reference' | 'add-mask'
 export type BuiltInApiProvider = 'openai' | 'fal' | 'gemini'
@@ -63,6 +65,12 @@ export interface ApiProfile {
   baseUrl: string
   apiKey: string
   model: string
+  /** Responses API 下实际调用图像工具的模型；留空则不发送，由接口决定 */
+  imageGenerationModel?: string
+  /** 生成 SVG 时负责编写 SVG 的文本模型，留空使用默认值 */
+  svgModel?: string
+  /** Responses API 文本模型的推理强度，留空表示不发送 */
+  reasoningEffort?: ReasoningEffort
   timeout: number
   apiMode: ApiMode
   codexCli: boolean
@@ -70,7 +78,7 @@ export interface ApiProfile {
   responseFormatB64Json?: boolean
   streamImages?: boolean
   streamPartialImages?: number
-  providerDrafts?: Partial<Record<ApiProvider, Partial<Pick<ApiProfile, 'baseUrl' | 'model' | 'apiMode' | 'codexCli' | 'apiProxy' | 'responseFormatB64Json' | 'streamImages' | 'streamPartialImages'>>>>
+  providerDrafts?: Partial<Record<ApiProvider, Partial<Pick<ApiProfile, 'baseUrl' | 'model' | 'imageGenerationModel' | 'svgModel' | 'reasoningEffort' | 'apiMode' | 'codexCli' | 'apiProxy' | 'responseFormatB64Json' | 'streamImages' | 'streamPartialImages'>>>>
 }
 
 export interface AppSettings {
@@ -101,13 +109,19 @@ export interface AppSettings {
 
 // ===== 任务参数 =====
 
+export const OUTPUT_FORMATS = ['png', 'jpeg', 'webp', 'svg', 'gif'] as const
+export const IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export const IMAGE_COMPLEXITIES = ['low', 'medium', 'high'] as const
+export const GIF_FRAME_COUNT_RANGE = { min: 2, max: 64 }
+export const GIF_FRAME_DURATION_RANGE = { min: 20, max: 2000 }
+
 export interface TaskParams {
   geminiSize?: string
   geminiRatio?: string
   geminiThinking?: 'minimal' | 'medium' | 'high'
   size: string
-  quality: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
-  output_format: 'png' | 'jpeg' | 'webp' | 'svg' | 'gif'
+  quality: typeof IMAGE_QUALITIES[number]
+  output_format: typeof OUTPUT_FORMATS[number]
   complexity?: 'low' | 'medium' | 'high'
   frame_count?: number
   frame_duration_ms?: number
