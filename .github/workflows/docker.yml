@@ -1,92 +1,15 @@
-name: Build and Publish Docker Release
+name: Build AIPic Docker archives
+run-name: Build AIPic 0.8.0 archives from 16cdd54
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
-
-# Finish one release before the next can update the shared image aliases.
-concurrency:
-  group: aipic-docker-release
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  prepare:
-    runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag }}
-      commit: ${{ steps.release.outputs.commit }}
-      image: ${{ steps.release.outputs.image }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.22.1
-      - name: Validate the release tag and package versions
-        id: release
-        run: node scripts/package-release.mjs prepare
-      - name: Refuse to replace an already published release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          jq -e --arg tag "$TAG" '[.[][] | select(.tag_name == $tag and .draft == false)] | length == 0' "$RUNNER_TEMP/releases.json"
-
-  validate:
-    needs: prepare
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
-      RELEASE_IMAGE: ${{ needs.prepare.outputs.image }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.prepare.outputs.commit }}
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.22.1
-          cache: npm
-      - name: Install dependencies and run unit tests
-        run: |
-          npm ci
-          npm ci --prefix backend
-          npm run test:backend
-          npm test -- --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/unit-results.json"
-      - name: Build the production frontend
-        run: npm run build:backend
-      - name: Install browser for UI regression checks
-        run: npx playwright install --with-deps chromium
-      - name: Check the production UI with intercepted model requests
-        run: |
-          npm run preview -- --host 127.0.0.1 --port 5194 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-          AIPIC_UI_URL=http://127.0.0.1:5194 npm run test:ui
-      - name: Record validation for this release commit
-        env:
-          RELEASE_DIR: ${{ runner.temp }}/release-validation
-        run: node scripts/package-release.mjs validate "$RUNNER_TEMP/unit-results.json" node_modules/.tmp/studio-ui-qa/smoke-report.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-validation
-          path: ${{ runner.temp }}/release-validation/validation.json
-          if-no-files-found: error
-          retention-days: 7
-
   build:
-    needs: [prepare, validate]
+    name: Linux ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,131 +20,59 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
     env:
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
-      RELEASE_IMAGE: ${{ needs.prepare.outputs.image }}
-      RELEASE_ARCH: ${{ matrix.arch }}
+      SOURCE_COMMIT: 16cdd543e16c3ba5d7a98cb67018fe2b451513f2
+      ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare.outputs.commit }}
+          ref: ${{ env.SOURCE_COMMIT }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.22.1
-      - name: Set the release asset directory
-        run: echo "RELEASE_DIR=$RUNNER_TEMP/release-assets" >> "$GITHUB_ENV"
+      - name: Verify source and version
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          test "$(node -p "require('./package.json').version")" = 0.8.0
       - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build the native image and export both distribution formats
-        id: build
+      - name: Build and load on the GitHub runner
         uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/Dockerfile
           target: runtime
           platforms: linux/${{ matrix.arch }}
-          # Both exporters use the same build result. No application container is run.
-          outputs: |
-            type=docker,name=aipic:${{ needs.prepare.outputs.version }},dest=${{ runner.temp }}/aipic.tar,oci-mediatypes=false
-            type=image,name=${{ needs.prepare.outputs.image }},push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=false
-          # The Docker archive format cannot retain manifest attestations.
-          provenance: false
-          sbom: false
+          tags: aipic:0.8.0
+          load: true
+          push: false
           labels: |
-            org.opencontainers.image.title=AIPic
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.url=https://github.com/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.tag }}
-            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
-            org.opencontainers.image.revision=${{ needs.prepare.outputs.commit }}
+            org.opencontainers.image.version=0.8.0
+            org.opencontainers.image.revision=${{ env.SOURCE_COMMIT }}
+            org.opencontainers.image.source=https://github.com/DreamEnding/AIPic
           cache-from: type=gha,scope=aipic-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=aipic-${{ matrix.arch }}
-      - name: Package and inspect the image archive metadata
-        env:
-          RELEASE_DIGEST: ${{ steps.build.outputs.digest }}
+      - name: Verify image and server readiness
         run: |
-          docker buildx imagetools inspect "$RELEASE_IMAGE@$RELEASE_DIGEST" --raw > "$RUNNER_TEMP/image-manifest.json"
-          node scripts/package-release.mjs image "$RUNNER_TEMP/aipic.tar" "$RUNNER_TEMP/image-manifest.json"
+          test "$(docker image inspect aipic:0.8.0 --format '{{.Architecture}}')" = "$ARCH"
+          docker run -d --name verify --read-only --tmpfs /data:uid=1000,gid=1000 -e AIPIC_ACCESS_TOKEN="$(openssl rand -hex 32)" -p 127.0.0.1:8788:8788 aipic:0.8.0
+          trap 'docker rm -f verify' EXIT
+          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:8788/ready
+          curl -fsS http://127.0.0.1:8788/version.json | jq -e '.version == "0.8.0"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8788/api/flyreq/tasks)" = 401
+      - name: Export Docker archive and checksum
+        run: |
+          archive="aipic-0.8.0-linux-$ARCH.tar.gz"
+          docker save aipic:0.8.0 | gzip -1 > "$archive"
+          gzip -t "$archive"
+          sha256sum "$archive" | tee "$archive.sha256" >> "$GITHUB_STEP_SUMMARY"
+          cp backend/LICENSE LICENSE-backend-AGPL
+          sed -i '/^    build:$/,/^      target: runtime$/d' docker-compose.yml
       - uses: actions/upload-artifact@v4
         with:
-          name: release-image-${{ matrix.arch }}
-          path: ${{ runner.temp }}/release-assets/*
-          if-no-files-found: error
+          name: aipic-0.8.0-linux-${{ matrix.arch }}
           compression-level: 0
-          retention-days: 7
+          if-no-files-found: error
+          path: |
+            aipic-0.8.0-linux-*.tar.gz*
+            docker-compose.yml
+            LICENSE
+            LICENSE-backend-AGPL
+            README.md
 
-  publish:
-    needs: [prepare, validate, build]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: write
-      packages: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
-      RELEASE_IMAGE: ${{ needs.prepare.outputs.image }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.prepare.outputs.commit }}
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.22.1
-      - name: Set the release asset directory
-        run: echo "RELEASE_DIR=$RUNNER_TEMP/release-assets" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: release-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/release-assets
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Assemble the versioned multi-platform image
-        run: |
-          node scripts/package-release.mjs sources > "$RUNNER_TEMP/image-sources.txt"
-          mapfile -t sources < "$RUNNER_TEMP/image-sources.txt"
-          docker buildx imagetools create --tag "$RELEASE_IMAGE:$RELEASE_VERSION" "${sources[@]}"
-          docker buildx imagetools inspect "$RELEASE_IMAGE:$RELEASE_VERSION" --format '{{json .Manifest}}' > "$RUNNER_TEMP/release-manifest.json"
-      - name: Create source archive, deployment files, metadata and checksums
-        run: node scripts/package-release.mjs assemble "$RUNNER_TEMP/release-manifest.json"
-      - name: Upload all assets to a draft release
-        run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          state=$(jq -r --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] | if length == 0 then "missing" elif length == 1 and .[0].draft then "draft" else "published" end' "$RUNNER_TEMP/releases.json")
-          if [ "$state" = "missing" ]; then
-            gh release create "$RELEASE_TAG" --verify-tag --target "$RELEASE_COMMIT" --title "AIPic $RELEASE_VERSION" --notes-file "$RELEASE_DIR/README.md" --draft
-          elif [ "$state" = "draft" ]; then
-            gh release edit "$RELEASE_TAG" --target "$RELEASE_COMMIT" --title "AIPic $RELEASE_VERSION" --notes-file "$RELEASE_DIR/README.md" --draft
-          else
-            echo '::error::Refusing to modify an already published release.'
-            exit 1
-          fi
-          gh release upload "$RELEASE_TAG" "$RELEASE_DIR"/* --clobber
-      - name: Publish the release and image aliases
-        run: |
-          # Do not let a rerun of an older version move latest backwards.
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          latest=$(node scripts/package-release.mjs latest "$RUNNER_TEMP/releases.json")
-          if [ "$latest" = "true" ]; then
-            digest=$(node -p "JSON.parse(require('fs').readFileSync(process.env.RELEASE_DIR + '/release.json', 'utf8')).registryDigest")
-            docker buildx imagetools create --tag "$RELEASE_IMAGE:latest" --tag "$RELEASE_IMAGE:${RELEASE_VERSION%.*}" "$RELEASE_IMAGE@$digest"
-          fi
-          gh release edit "$RELEASE_TAG" --draft=false --latest="$latest"
-          gh release view "$RELEASE_TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
