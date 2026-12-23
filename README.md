@@ -2,7 +2,7 @@
 
 AIPic 是一款可自行部署的中文图像工作台。选择模板或直接描述画面，上传参考图、绘制局部编辑区域，再对比和下载结果。常用提示词和生成参数可以保存为个人模板。
 
-**当前维护仓库** [DreamEnding/AIPic](https://github.com/DreamEnding/AIPic) · [v0.8.0 更新说明](docs/releases/v0.8.0.md) · [快速开始](#快速开始) · [安全部署](docs/security.md) · [来源与许可证](#来源与许可证)
+**当前维护仓库** [DreamEnding/AIPic](https://github.com/DreamEnding/AIPic) · [v0.8.1 更新说明](docs/releases/v0.8.1.md) · [快速开始](#快速开始) · [安全部署](docs/security.md) · [来源与许可证](#来源与许可证)
 
 应用不提供 API Key。新建的图片请求由浏览器直连所选服务，模型权限、额度和计费由服务商决定。请在可信设备和站点使用自己的密钥。
 
@@ -102,7 +102,7 @@ docker compose ps
 
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
-| `AIPIC_IMAGE` | `aipic:0.8.0` | 本地镜像名及版本 |
+| `AIPIC_IMAGE` | `aipic:0.8.1` | 本地镜像名及版本 |
 | `AIPIC_PORT` | `8080` | 宿主机端口 |
 | `AIPIC_ACCESS_TOKEN` | 必填 | 服务端应用访问令牌 |
 | `AIPIC_PROVIDERS` | `{}` | 服务端允许的附加提供商，值为 HTTPS 地址 |
