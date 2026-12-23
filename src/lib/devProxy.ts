@@ -9,6 +9,7 @@ export interface DevProxyConfig {
 }
 
 const DEFAULT_PROXY_PREFIX = '/api-proxy'
+export const FIXED_API_URL = 'https://www.chream.me'
 export const API_PROXY_UPSTREAM_HEADER = 'x-aipic-upstream'
 
 export function normalizeBaseUrl(baseUrl: string): string {
@@ -21,13 +22,13 @@ export function normalizeBaseUrl(baseUrl: string): string {
 
   try {
     const url = new URL(input)
-    if (trimmed.endsWith('/') && !url.pathname.replace(/\/+$/, '').endsWith('/v1')) {
+    if (trimmed.endsWith('/') && !/\/(v1|v1beta)$/.test(url.pathname.replace(/\/+$/, ''))) {
       return `${url.origin}${url.pathname.replace(/\/+$/, '/')}`
     }
     const pathSegments = url.pathname.split('/').filter(Boolean)
-    const v1Index = pathSegments.indexOf('v1')
-    const normalizedSegments = v1Index >= 0
-      ? pathSegments.slice(0, v1Index + 1)
+    const versionIndex = pathSegments.findIndex((segment) => segment === 'v1' || segment === 'v1beta')
+    const normalizedSegments = versionIndex >= 0
+      ? pathSegments.slice(0, versionIndex + 1)
       : pathSegments.length
         ? [...pathSegments, 'v1']
         : []

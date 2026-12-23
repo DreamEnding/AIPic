@@ -1,6 +1,7 @@
 import type { TaskParams } from '../types'
+import { FIXED_API_URL } from './devProxy'
 
-export const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta'
+export const GEMINI_URL = `${FIXED_API_URL}/v1beta`
 export const DEFAULT_GEMINI_MODEL = 'gemini-nano-banana-3'
 
 export function isGeminiImageModel(id: string) {

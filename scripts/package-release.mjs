@@ -155,7 +155,7 @@ docker compose up -d
 AIPIC_IMAGE=${image}:${version} docker compose up -d
 \`\`\`
 
-默认访问地址为 http://localhost:8080/ 。在设置中选择服务商、填写密钥并确认模型。浏览器直连 OpenAI 兼容接口 \`https://www.chream.me\` 或 Google Gemini 官方接口。浏览器保存本地设置和创作历史，服务端任务数据保存在 \`aipic-data\` 卷中。
+默认访问地址为 http://localhost:8080/ 。在设置中选择服务商、填写密钥并确认模型。浏览器直连统一上游 \`https://www.chream.me\`（OpenAI 兼容接口 \`/v1\`，Gemini 接口 \`/v1beta\`）。浏览器保存本地设置和创作历史，服务端任务数据保存在 \`aipic-data\` 卷中。
 
 固定镜像摘要为 \`${image}@${registryDigest}\`，源码包为 \`${sourceName}\`。根目录的 LICENSE 为 MIT 许可证，LICENSE-backend-AGPL 为后端及服务端代理模块的 AGPL-3.0 许可证。
 

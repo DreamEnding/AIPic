@@ -16,11 +16,11 @@ import type {
 import { DEFAULT_AGENT_MAX_TOOL_ROUNDS, DEFAULT_STREAM_PARTIAL_IMAGES } from '../types'
 import { REASONING_EFFORT_VALUES, type ReasoningEffort } from '../types'
 import { DEFAULT_FAL_MODEL, DEFAULT_IMAGES_MODEL } from './imageModels'
-import { shouldUseApiProxy } from './devProxy'
+import { FIXED_API_URL, shouldUseApiProxy } from './devProxy'
 import { GEMINI_URL, DEFAULT_GEMINI_MODEL } from './geminiModels'
 import { DEFAULT_IMAGE_TIMEOUT_SECONDS, normalizeImageTimeoutSeconds } from './imageRequestTimeout'
 
-export const FIXED_API_URL = 'https://www.chream.me'
+export { FIXED_API_URL }
 const DEFAULT_OPENAI_API_PROXY = false
 const DEFAULT_OPENAI_STREAM_IMAGES = true
 const DEFAULT_BASE_URL = FIXED_API_URL
@@ -640,7 +640,7 @@ export function getActiveApiProfile(settings: Partial<AppSettings> | unknown): A
   const record = settings && typeof settings === 'object' ? settings as Record<string, unknown> : {}
   const normalized = normalizeSettings(settings)
   const profile = normalized.profiles.find((p) => p.id === normalized.activeProfileId) ?? normalized.profiles[0] ?? createDefaultOpenAIProfile()
-  if (profile.provider === 'gemini') return profile
+  if (profile.provider === 'gemini') return { ...profile, baseUrl: GEMINI_URL }
   const removedActiveProfile = Array.isArray(record.profiles) && record.profiles.some((item) =>
     isRecord(item) && item.id === record.activeProfileId && item.provider === 'fal')
   if (removedActiveProfile) return { ...profile, baseUrl: FIXED_API_URL }

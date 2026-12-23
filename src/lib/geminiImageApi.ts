@@ -5,7 +5,7 @@ import type { CallApiOptions, CallApiResult } from './imageApiShared'
 
 async function geminiRequest(path: string, key: string, signal: AbortSignal, body?: string) {
   if (!key.trim()) throw new Error('请填写 Gemini API 密钥')
-  const response = await fetch(`${GEMINI_URL}/${path}`, {
+  const response = await fetch(`${GEMINI_URL}/${path.replace(/^\/+/, '')}`, {
     method: body ? 'POST' : 'GET', signal, body, redirect: 'error',
     headers: {
       'x-goog-api-key': key.trim(),

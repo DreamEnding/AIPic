@@ -60,7 +60,7 @@ try {
     await page.route('**/*', async (route) => {
       const request = route.request()
       const requestUrl = new URL(request.url())
-      if (requestUrl.origin === 'https://generativelanguage.googleapis.com') {
+      if (requestUrl.origin === 'https://www.chream.me' && requestUrl.pathname.startsWith('/v1beta/')) {
         if (requestUrl.pathname === '/v1beta/models') {
           return route.fulfill({ json: { models: [{ name: 'models/gemini-nano-banana-3' }, { name: 'models/gemini-3-pro' }] } })
         }
@@ -214,6 +214,8 @@ try {
   await gemini.getByRole('button', { name: '打开 API 设置', exact: true }).click()
   await gemini.getByRole('button', { name: 'OpenAI 兼容接口', exact: true }).click()
   await gemini.getByText('Google Gemini · Nano Banana', { exact: true }).click()
+  const geminiAddress = gemini.getByRole('textbox', { name: 'API 地址', exact: true })
+  check('Gemini address stays fixed to chream.me', await geminiAddress.inputValue() === 'https://www.chream.me/v1beta' && !(await geminiAddress.isEditable()))
   await gemini.getByLabel('API 密钥', { exact: true }).fill('gemini-test')
   await gemini.getByText(/已找到 1 个图像模型/).waitFor()
   await gemini.getByRole('button', { name: '关闭', exact: true }).click()

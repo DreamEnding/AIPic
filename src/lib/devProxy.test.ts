@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildApiUrl } from './devProxy'
+import { buildApiUrl, normalizeBaseUrl } from './devProxy'
 import { createDefaultOpenAIProfile } from './apiProfiles'
 
 describe('buildApiUrl', () => {
@@ -61,5 +61,10 @@ describe('buildApiUrl', () => {
     expect(buildApiUrl('http://api.example.com/v1', 'responses', null, false)).toBe(
       'http://api.example.com/v1/responses',
     )
+  })
+
+  it('preserves v1beta base URLs without appending v1', () => {
+    expect(normalizeBaseUrl('https://www.chream.me/v1beta')).toBe('https://www.chream.me/v1beta')
+    expect(normalizeBaseUrl('https://www.chream.me/v1beta/')).toBe('https://www.chream.me/v1beta')
   })
 })

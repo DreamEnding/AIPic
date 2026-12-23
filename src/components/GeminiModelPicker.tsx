@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ApiProfile } from '../types'
 import { listGeminiModels } from '../lib/geminiImageApi'
+import { GEMINI_URL } from '../lib/geminiModels'
 
 export default function GeminiModelPicker({ profile, onChange }: { profile: ApiProfile; onChange: (model: string) => void }) {
   const [models, setModels] = useState<string[]>([])
@@ -44,7 +45,7 @@ export default function GeminiModelPicker({ profile, onChange }: { profile: ApiP
         {(models.length ? models : [profile.model]).map(id => <option key={id} value={id}>{id}</option>)}
       </select>
       <p role="status" className="mt-1 break-words text-xs text-[var(--apple-secondary)]">
-        {status || '填写密钥后自动拉取图像模型。'} 请求由浏览器直连 Google。
+        {status || '填写密钥后自动拉取图像模型。'} 请求由浏览器直连 {GEMINI_URL}。
       </p>
     </div>
   )

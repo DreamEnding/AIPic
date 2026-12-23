@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Input as KumoInput } from '@cloudflare/kumo/components/input'
 import { StudioSelect } from './studio/StudioPrimitives'
 import { normalizeBaseUrl } from '../lib/api'
+import { GEMINI_URL } from '../lib/geminiModels'
 import { DEFAULT_SVG_MODEL } from '../lib/imageModels'
 import { readRuntimeEnv } from '../lib/runtimeEnv'
 import { isApiProxyAvailable, isApiProxyLocked, readClientDevProxyConfig } from '../lib/devProxy'
@@ -361,7 +362,7 @@ export default function SettingsModal() {
   const apiProxyLocked = isApiProxyLocked(apiProxyConfig)
   const activeProfile = draft.profiles.find((profile) => profile.id === draft.activeProfileId) ?? draft.profiles[0] ?? getActiveApiProfile(draft)
   const activeProviderIsOpenAICompatible = isOpenAICompatibleProvider(draft, activeProfile.provider)
-  const activeProviderUsesApiUrl = activeProviderIsOpenAICompatible
+  const activeProviderUsesApiUrl = activeProviderIsOpenAICompatible || activeProfile.provider === 'gemini'
   const activeCustomProvider = draft.customProviders.find((provider) => provider.id === activeProfile.provider)
   const activeCustomProviderAsync = isAsyncCustomProvider(activeCustomProvider)
   const defaultProviderOrder = ['openai', 'gemini', ...draft.customProviders.map(p => p.id)]
@@ -517,7 +518,9 @@ export default function SettingsModal() {
       const shouldKeepEmptyBaseUrl = profile.provider !== 'fal' && nextApiProxy && !profile.baseUrl.trim()
       const normalizedBaseUrl = profile.provider === 'fal'
         ? profile.baseUrl.trim().replace(/\/+$/, '') || DEFAULT_FAL_BASE_URL
-        : shouldKeepEmptyBaseUrl ? '' : normalizeBaseUrl(profile.baseUrl.trim() || DEFAULT_SETTINGS.baseUrl)
+        : profile.provider === 'gemini'
+          ? GEMINI_URL
+          : shouldKeepEmptyBaseUrl ? '' : normalizeBaseUrl(profile.baseUrl.trim() || DEFAULT_SETTINGS.baseUrl)
       const defaultModel = profile.provider === 'fal' ? DEFAULT_FAL_MODEL : getDefaultModelForMode(profile.apiMode)
       return {
         ...profile,
@@ -1469,10 +1472,10 @@ export default function SettingsModal() {
                     <span className="block text-sm font-medium text-gray-700 dark:text-gray-200">API 地址</span>
                   </div>
                   <KumoInput aria-label="API 地址"
-                    value={DEFAULT_SETTINGS.baseUrl}
+                    value={activeProfile.provider === 'gemini' ? GEMINI_URL : DEFAULT_SETTINGS.baseUrl}
                     readOnly
                     type="text"
-                    placeholder={DEFAULT_SETTINGS.baseUrl}
+                    placeholder={activeProfile.provider === 'gemini' ? GEMINI_URL : DEFAULT_SETTINGS.baseUrl}
                     className="apple-settings-input w-full text-sm font-mono"
                   />
                 </label>

@@ -52,13 +52,15 @@ afterEach(() => {
 
 describe('long image request proxy transport', () => {
   it.each([
-    { env: {}, upstream: null, expected: 'https://www.chream.me/v1/models' },
-    { env: { API_PROXY_URL: 'https://api.x.ai/v1' }, upstream: null, expected: 'https://api.x.ai/v1/models' },
-    { env: { API_PROXY_URL: 'https://api.x.ai/v1' }, upstream: 'https://www.chream.me', expected: 'https://www.chream.me/v1/models' },
-  ])('routes authenticated requests to an allowed upstream: $expected', async ({ env, upstream, expected }) => {
+    { env: {}, provider: null, upstream: null, expected: 'https://www.chream.me/v1/models' },
+    { env: {}, provider: 'google', upstream: null, expected: 'https://www.chream.me/v1beta/models' },
+    { env: { API_PROXY_URL: 'https://api.x.ai/v1' }, provider: null, upstream: null, expected: 'https://api.x.ai/v1/models' },
+    { env: { API_PROXY_URL: 'https://api.x.ai/v1' }, provider: null, upstream: 'https://www.chream.me', expected: 'https://www.chream.me/v1/models' },
+  ])('routes authenticated requests to an allowed upstream: $expected', async ({ env, provider, upstream, expected }) => {
     const fetchMock = vi.fn(async () => Response.json({ data: [] }))
     vi.stubGlobal('fetch', fetchMock)
     const headers = new Headers({ 'x-aipic-access-token': 'test-access' })
+    if (provider) headers.set('x-aipic-provider', provider)
     if (upstream) headers.set('x-aipic-upstream', upstream)
     const request = new Request('https://aipic.example/api-proxy/models', { headers })
     const response = await onRequest({ request, env: { ...proxyEnv(), ...env } } as Parameters<typeof onRequest>[0])

@@ -60,7 +60,7 @@ npm run dev
 
 选择「Google Gemini · Nano Banana」并填写 [Google AI Studio API Key](https://aistudio.google.com/apikey)。应用通过 [Models API](https://aistudio.google.com/api-reference/models/list-models) 分页获取并筛选图像模型，优先选择 `gemini-nano-banana-3`。可手动刷新列表或切换模型。模型出现在目录中不代表当前账号有可用额度。
 
-- 请求直连 `https://generativelanguage.googleapis.com/v1beta`，密钥与 OpenAI 兼容配置分开保存。
+- 请求直连 `https://www.chream.me/v1beta`（与 OpenAI 兼容接口统一使用 `https://www.chream.me` 上游，不再直连 Google），密钥与 OpenAI 兼容配置分开保存。
 - 选择透明背景时使用 PNG。局部编辑会将涂抹区域转换成白色可编辑、黑色保留的二值 PNG 遮罩。主图与遮罩须符合[官方遮罩要求](https://ai.google.dev/gemini-api/docs/image-generation#hard-mask-editing)。
 - 每个版本单独发起一次 [Interactions API](https://ai.google.dev/gemini-api/docs/image-generation) 请求。例如选择 4 张会发起 4 次请求，分别计费。部分请求失败时会保留成功结果。
 

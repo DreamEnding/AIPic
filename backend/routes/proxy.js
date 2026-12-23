@@ -36,7 +36,9 @@ async function handleAipicProxy(req, res, parsedUrl) {
   try {
     const env = getRuntimeEnv();
     const baseUrl = selectUpstream(env, req.headers['x-aipic-provider'], req.headers['x-aipic-upstream']);
-    const upstreamUrl = new URL(`${baseUrl}/${endpoint}`);
+    const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
+    const pathPrefix = new URL(normalizedBaseUrl).pathname === '/' && !/^v\d/.test(endpoint) ? '/v1' : '';
+    const upstreamUrl = new URL(`${normalizedBaseUrl}${pathPrefix}/${endpoint}`);
     upstreamUrl.search = parsedUrl.search;
     const connectionHeaders = String(req.headers.connection || '').toLowerCase().split(',').map(name => name.trim());
     const headers = new Headers();

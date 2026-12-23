@@ -15,7 +15,8 @@ const success = { steps: [{ type: 'thought', content: [image] }, { type: 'model_
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('Google Gemini', () => {
-  it('keeps credentials separate and pins the Google endpoint', () => {
+  it('keeps credentials separate and pins Gemini to the unified chream.me upstream', () => {
+    expect(GEMINI_URL).toBe('https://www.chream.me/v1beta')
     expect(profile.apiKey).toBe('')
     const active = getActiveApiProfile({ ...settings, apiKey: 'stale', model: 'stale' })
     expect(active).toMatchObject({ apiKey: 'test-key', model: DEFAULT_GEMINI_MODEL, baseUrl: GEMINI_URL, streamImages: false })

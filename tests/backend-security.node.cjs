@@ -51,6 +51,8 @@ test('redirect is never followed and upstream errors never echo secrets', async 
 
 test('server-side provider selection, authentication and image limits fail closed', () => {
   assert.throws(() => selectUpstream({}, '', 'https://evil.example/v1'), { statusCode: 403 });
+  assert.equal(selectUpstream({}, 'openai'), 'https://www.chream.me');
+  assert.equal(selectUpstream({}, 'google'), 'https://www.chream.me/v1beta');
   assert.equal(selectUpstream({ AIPIC_PROVIDERS: '{"custom":"https://allowed.example/v1"}' }, 'custom'), 'https://allowed.example/v1');
   assert.throws(() => authenticate(new Headers(), {}), { statusCode: 503 });
   assert.throws(() => authenticate(new Headers({ authorization: 'Bearer provider-key' }), { AIPIC_ACCESS_TOKEN: 'app-key' }), { statusCode: 401 });
